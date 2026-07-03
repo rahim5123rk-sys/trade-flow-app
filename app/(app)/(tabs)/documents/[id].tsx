@@ -5,9 +5,9 @@
 
 import {Ionicons} from '@expo/vector-icons';
 import {LinearGradient} from 'expo-linear-gradient';
-import {router, useLocalSearchParams} from 'expo-router';
+import {router, useFocusEffect, useLocalSearchParams} from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,14 +20,16 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Animated, {FadeInDown} from 'react-native-reanimated';
+import Animated, {Easing, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import EmailRecipientsList from '../../../../components/EmailRecipientsList';
 import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {stripHtml} from '../../../../components/RichTextLineInput';
+import ConfettiBurst from '../../../../components/ConfettiBurst';
 import {styles} from '../../../../components/documents/DocumentDetailStyles';
 import GasFormDetails from '../../../../components/documents/GasFormDetails';
 import {Colors, UI} from '../../../../constants/theme';
+import {DS, dueDateColor} from '../../../../constants/designSystem';
 import {supabase} from '../../../../src/config/supabase';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useOfflineMode} from '../../../../src/context/OfflineContext';
@@ -81,15 +83,45 @@ export default function DocumentDetailScreen() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
   const [additionalSendEmails, setAdditionalSendEmails] = useState<string[]>([]);
-  const [emailStatus, setEmailStatus] = useState<string | null>(null);
+  // Per-email tracker: each row is one email Resend handled. Drives the
+  // "Sent · Delivered · Opened" tracker pills shown in the header.
+  const [emailEvents, setEmailEvents] = useState<{
+    recipient: string;
+    status: string;
+    updated_at: string;
+    created_at: string;
+  }[]>([]);
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [defaultSendEmails, setDefaultSendEmails] = useState<string[]>([]);
+  const [xeroConnected, setXeroConnected] = useState(false);
+  const [syncToXero, setSyncToXero] = useState(false);
+  const [confetti, setConfetti] = useState(0);
   const {theme, isDark} = useAppTheme();
 
   useEffect(() => {
     if (id) fetchDocument();
     if (id) fetchEmailStatus();
   }, [id]);
+
+  // Keep the email tracker live while the screen is visible: refetch
+  // immediately on focus, then poll every 15s. Stops polling when the user
+  // navigates away, so battery isn't burned in the background.
+  useFocusEffect(
+    useCallback(() => {
+      if (!id) return;
+      fetchEmailStatus();
+      const interval = setInterval(() => { fetchEmailStatus(); }, 15_000);
+      return () => clearInterval(interval);
+    }, [id]),
+  );
+
+  useEffect(() => {
+    if (doc?.type === 'invoice' && userProfile?.company_id) {
+      fetchXeroStatus();
+    } else {
+      setXeroConnected(false);
+    }
+  }, [doc?.type, userProfile?.company_id]);
 
   useEffect(() => {
     const payload = parseLockedPayload(doc?.payment_info);
@@ -107,21 +139,33 @@ export default function DocumentDetailScreen() {
       .select('*')
       .eq('id', id)
       .single();
-    if (data) setDoc(data as Document);
+    if (data) {
+      setDoc(data as Document);
+      setSyncToXero(!!data.sync_to_xero);
+    }
     if (error) Alert.alert('Error', 'Could not load document.');
     setLoading(false);
+  };
+
+  const fetchXeroStatus = async () => {
+    if (!userProfile?.company_id) return;
+    const {data} = await supabase
+      .from('xero_connection_status')
+      .select('tenant_name')
+      .eq('company_id', userProfile.company_id)
+      .maybeSingle();
+    setXeroConnected(!!data);
   };
 
   const fetchEmailStatus = async () => {
     if (!id) return;
     const {data} = await supabase
       .from('email_events')
-      .select('status')
+      .select('recipient, status, updated_at, created_at')
       .eq('document_id', id)
-      .order('updated_at', {ascending: false})
-      .limit(1)
-      .maybeSingle();
-    if (data?.status) setEmailStatus(data.status);
+      .order('created_at', {ascending: false});
+    if (!data || data.length === 0) return;
+    setEmailEvents(data as typeof emailEvents);
   };
 
   const resolveCustomerId = async (currentId: string | null | undefined, name: string) => {
@@ -141,6 +185,36 @@ export default function DocumentDetailScreen() {
     }
   };
 
+  const updateSyncToXero = async (value: boolean) => {
+    if (!doc) return;
+    if (offlineModeEnabled) {
+      Alert.alert('Offline Mode', 'Disable Offline Mode to update Xero sync.');
+      return;
+    }
+
+    setSyncToXero(value);
+    const {error} = await supabase
+      .from('documents')
+      .update({sync_to_xero: value})
+      .eq('id', doc.id);
+
+    if (error) {
+      setSyncToXero(!value);
+      Alert.alert('Error', 'Could not update Xero sync.');
+      return;
+    }
+
+    setDoc({...doc, sync_to_xero: value});
+  };
+
+  const pushInvoiceToXero = async (documentId: string) => {
+    if (isInvoice && syncToXero) {
+      await supabase.functions.invoke('xero-push-invoice', {
+        body: {document_id: documentId},
+      });
+    }
+  };
+
   const updateStatus = async (newStatus: string) => {
     if (!doc) return;
     if (offlineModeEnabled) {
@@ -152,7 +226,15 @@ export default function DocumentDetailScreen() {
       .from('documents')
       .update({status: newStatus})
       .eq('id', doc.id);
-    if (!error) setDoc({...doc, status: newStatus as any});
+    if (!error) {
+      setDoc({...doc, status: newStatus as any});
+
+      if (isInvoice && syncToXero && doc.status === 'Draft' && newStatus !== 'Draft') {
+        void pushInvoiceToXero(doc.id).catch(() => {
+          // Best effort only.
+        });
+      }
+    }
     else Alert.alert('Error', 'Could not update status.');
     setUpdating(false);
   };
@@ -203,6 +285,12 @@ export default function DocumentDetailScreen() {
       } else {
         const docData = buildDocData();
         if (docData) await generateDocument(docData, userProfile.company_id, 'share');
+      }
+
+      if (isInvoice && syncToXero) {
+        void pushInvoiceToXero(doc.id).catch(() => {
+          // Best effort only.
+        });
       }
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to share PDF.');
@@ -321,8 +409,8 @@ export default function DocumentDetailScreen() {
     const defaultSubject = cp12P
       ? `Landlord Gas Safety Record for ${cp12P.pdfData.propertyAddress || doc.customer_snapshot?.address || 'Property'}`
       : typeLabel
-        ? `${typeLabel} ${doc.reference || `#${String(doc.number).padStart(4, '0')}`} — ${doc.customer_snapshot?.name || 'Customer'}`
-        : `${doc.reference || 'Service Record'} — ${doc.customer_snapshot?.name || 'Customer'}`;
+        ? `${typeLabel} ${doc.reference || `#${String(doc.number).padStart(4, '0')}`} - ${doc.customer_snapshot?.name || 'Customer'}`
+        : `${doc.reference || 'Service Record'} - ${doc.customer_snapshot?.name || 'Customer'}`;
     setEmailSubject(defaultSubject.trim());
     setDefaultSendEmails(recipients);
     setAdditionalSendEmails([]);
@@ -361,10 +449,10 @@ export default function DocumentDetailScreen() {
 
       let pdfBase64: string;
       if (payload) {
-        // Gas forms — use locked payload registry
+        // Gas forms - use locked payload registry
         pdfBase64 = await generateRegisteredPdfBase64(payload, userProfile.company_id);
       } else {
-        // Invoices/Quotes — use DocumentGenerator
+        // Invoices/Quotes - use DocumentGenerator
         const docData = buildDocData();
         if (!docData) throw new Error('Could not build document data');
         pdfBase64 = await generateDocumentBase64(docData, userProfile.company_id);
@@ -388,10 +476,21 @@ export default function DocumentDetailScreen() {
         documentId: doc.id,
         quoteResponseUrl: doc.type === 'quote' ? await createQuoteResponseToken(doc.id).catch(() => undefined) : undefined,
       });
+
+      if (isInvoice && syncToXero) {
+        void pushInvoiceToXero(doc.id).catch(() => {
+          // Best effort only.
+        });
+      }
+
       setShowEmailModal(false);
       // Refresh email status after sending
       fetchEmailStatus();
-      Alert.alert('Email Sent', `Document emailed to ${recipients.join(', ')}.`);
+      // Subtle celebration, then confirm once it's had a moment to play.
+      setConfetti((n) => n + 1);
+      setTimeout(() => {
+        Alert.alert('Email Sent', `Document emailed to ${recipients.join(', ')}.`);
+      }, 850);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to send email.');
     }
@@ -594,6 +693,7 @@ export default function DocumentDetailScreen() {
   const isBusy = sharing || updating || duplicating || viewing || sendingEmail;
 
   return (
+    <>
     <ScrollView style={[styles.container, isDark && {backgroundColor: theme.surface.base}]} contentContainerStyle={{paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40}}>
       {/* Top nav row */}
       <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
@@ -627,18 +727,11 @@ export default function DocumentDetailScreen() {
             </View>
           </View>
 
-          {/* Email delivery status badge */}
-          {emailStatus ? (
-            <View style={{flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated}}>
-              <Ionicons
-                name={emailStatus === 'opened' ? 'mail-open-outline' : emailStatus === 'delivered' ? 'checkmark-done-outline' : emailStatus === 'bounced' ? 'alert-circle-outline' : 'mail-outline'}
-                size={14}
-                color={emailStatus === 'opened' ? '#16a34a' : emailStatus === 'delivered' ? '#2563eb' : emailStatus === 'bounced' ? '#dc2626' : '#64748b'}
-              />
-              <Text style={{fontSize: 12, fontWeight: '600', color: emailStatus === 'opened' ? '#16a34a' : emailStatus === 'delivered' ? '#2563eb' : emailStatus === 'bounced' ? '#dc2626' : '#64748b'}}>
-                Email {emailStatus === 'opened' ? 'Opened' : emailStatus === 'delivered' ? 'Delivered' : emailStatus === 'bounced' ? 'Bounced' : emailStatus === 'sent' ? 'Sent' : emailStatus.charAt(0).toUpperCase() + emailStatus.slice(1)}
-              </Text>
-            </View>
+          {/* Live email delivery tracker — per-recipient timeline with a
+              pulsing "Live" indicator. Auto-refreshes every 15s while the
+              screen is focused; manual refetch also fires on focus. */}
+          {emailEvents.length > 0 ? (
+            <EmailTracker events={emailEvents} isDark={isDark} theme={theme} />
           ) : null}
 
           <View style={styles.headerMeta}>
@@ -648,14 +741,20 @@ export default function DocumentDetailScreen() {
                 {formatDisplayDate(doc.date)}
               </Text>
             </View>
-            {doc.expiry_date ? (
-              <View style={styles.metaItem}>
-                <Ionicons name="time-outline" size={14} color={isGasForm ? UI.status.pending : Colors.textLight} />
-                <Text style={[styles.metaText, isGasForm && {color: UI.status.pending, fontWeight: '600'}]}>
-                  {isCp12 ? 'Next due' : isSR ? 'Next inspection' : isCommissioning || isInstallation ? 'Next service' : isInvoice ? 'Due' : 'Valid until'}: {formatDisplayDate(doc.expiry_date)}
-                </Text>
-              </View>
-            ) : null}
+            {doc.expiry_date ? (() => {
+              // Neutral by default; amber only within 30 days, red once overdue.
+              const dueDefault = isDark ? theme.text.muted : Colors.textLight;
+              const dueCol = dueDateColor(doc.expiry_date, dueDefault);
+              const isWarn = dueCol !== dueDefault;
+              return (
+                <View style={styles.metaItem}>
+                  <Ionicons name="time-outline" size={14} color={isWarn ? dueCol : dueDefault} />
+                  <Text style={[styles.metaText, {color: dueCol}, isWarn && {fontWeight: '600'}]}>
+                    {isCp12 ? 'Next due' : isSR ? 'Next inspection' : isCommissioning || isInstallation ? 'Next service' : isInvoice ? 'Due' : 'Valid until'}: {formatDisplayDate(doc.expiry_date)}
+                  </Text>
+                </View>
+              );
+            })() : null}
             {doc.reference && !isGasForm ? (
               <View style={styles.metaItem}>
                 <Ionicons name="bookmark-outline" size={14} color={isDark ? theme.text.muted : Colors.textLight} />
@@ -765,67 +864,113 @@ export default function DocumentDetailScreen() {
               })}
             </View>
           </View>
+
+          {(isInvoice && (xeroConnected || syncToXero)) ? (
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Xero Sync</Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => updateSyncToXero(!syncToXero)}
+                style={[
+                  styles.card,
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  },
+                  isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'},
+                ]}
+              >
+                <View style={{flex: 1, paddingRight: 12}}>
+                  <Text style={{fontSize: 16, fontWeight: '700', color: isDark ? theme.text.title : UI.text.title}}>
+                    Sync this invoice to Xero
+                  </Text>
+                  <Text style={{marginTop: 6, fontSize: 13, lineHeight: 18, color: isDark ? theme.text.muted : UI.text.muted}}>
+                    GasPilot will push this invoice to Xero when you share it, email it, or move it out of Draft.
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    width: 50,
+                    height: 30,
+                    borderRadius: 15,
+                    backgroundColor: syncToXero ? '#13B5EA' : '#CBD5E1',
+                    padding: 3,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      backgroundColor: '#FFFFFF',
+                      alignSelf: syncToXero ? 'flex-end' : 'flex-start',
+                    }}
+                  />
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </Animated.View>
       )}
 
       {/* ─── Action Buttons ──────────────────────────────── */}
+      {/* Primary: Share (solid blue). Secondary: View PDF + Send Email,
+          two half-width dark-grey buttons in a single row. */}
       <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.actionsSection}>
         <TouchableOpacity
-          style={styles.shareAction}
+          style={styles.primaryBtn}
           onPress={handleShare}
           disabled={isBusy}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
-          <LinearGradient
-            colors={isCp12 ? UI.gradients.cp12 : typeConfig.gradient}
-            start={{x: 0, y: 0}}
-            end={{x: 1, y: 0}}
-            style={styles.shareGradient}
+          {sharing ? (
+            <ActivityIndicator color={DS.accentText} size="small" />
+          ) : (
+            <>
+              <Ionicons name="share-outline" size={20} color={DS.accentText} />
+              <Text style={styles.primaryBtnText}>Share</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <View style={styles.secondaryRow}>
+          {/* View PDF */}
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={isGasForm ? handleViewCertificate : handleViewDocument}
+            disabled={isBusy}
+            activeOpacity={0.85}
           >
-            {sharing ? (
-              <ActivityIndicator color={UI.text.white} size="small" />
+            {viewing ? (
+              <ActivityIndicator color={DS.secondaryText} size="small" />
             ) : (
               <>
-                <Ionicons name="share-outline" size={20} color={UI.text.white} />
-                <Text style={styles.shareActionText}>Share</Text>
+                <Ionicons name="document-text-outline" size={18} color={DS.secondaryText} />
+                <Text style={styles.secondaryBtnText}>View PDF</Text>
               </>
             )}
-          </LinearGradient>
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        {/* View PDF */}
-        <TouchableOpacity
-          style={[styles.duplicateAction, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]}
-          onPress={isGasForm ? handleViewCertificate : handleViewDocument}
-          disabled={isBusy}
-          activeOpacity={0.8}
-        >
-          {viewing ? (
-            <ActivityIndicator color={UI.brand.primary} size="small" />
-          ) : (
-            <>
-              <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-              <Text style={styles.duplicateActionText}>View PDF</Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        {/* Send Email */}
-        <TouchableOpacity
-          style={[styles.duplicateAction, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]}
-          onPress={openSendEmailModal}
-          disabled={isBusy}
-          activeOpacity={0.8}
-        >
-          {sendingEmail ? (
-            <ActivityIndicator color={UI.brand.primary} size="small" />
-          ) : (
-            <>
-              <Ionicons name="mail-outline" size={18} color={UI.brand.primary} />
-              <Text style={styles.duplicateActionText}>Send Email</Text>
-            </>
-          )}
-        </TouchableOpacity>
+          {/* Send Email */}
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={openSendEmailModal}
+            disabled={isBusy}
+            activeOpacity={0.85}
+          >
+            {sendingEmail ? (
+              <ActivityIndicator color={DS.secondaryText} size="small" />
+            ) : (
+              <>
+                <Ionicons name="mail-outline" size={18} color={DS.secondaryText} />
+                <Text style={styles.secondaryBtnText}>Send Email</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </Animated.View>
 
       {/* Overflow Menu */}
@@ -905,5 +1050,164 @@ export default function DocumentDetailScreen() {
         </View>
       </Modal>
     </ScrollView>
+    <ConfettiBurst trigger={confetti} />
+    </>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// EmailTracker — live per-recipient delivery view.
+// ──────────────────────────────────────────────────────────────────────────
+
+type EmailEventRow = {
+  recipient: string;
+  status: string;
+  updated_at: string;
+  created_at: string;
+};
+
+/** Pulsing dot used on the most-recent reached stage per recipient. */
+function PulseDot({color}: {color: string}) {
+  const opacity = useSharedValue(0.35);
+  React.useEffect(() => {
+    opacity.value = withRepeat(
+      withSequence(
+        withTiming(0.05, {duration: 800, easing: Easing.inOut(Easing.quad)}),
+        withTiming(0.35, {duration: 800, easing: Easing.inOut(Easing.quad)}),
+      ),
+      -1,
+    );
+  }, [opacity]);
+  const ring = useAnimatedStyle(() => ({opacity: opacity.value}));
+  return (
+    <View style={{width: 14, height: 14, justifyContent: 'center', alignItems: 'center'}}>
+      <Animated.View style={[{position: 'absolute', width: 14, height: 14, borderRadius: 7, backgroundColor: color}, ring]} />
+      <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: color}} />
+    </View>
+  );
+}
+
+function formatRel(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0 || ms < 60_000) return 'just now';
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`;
+  return new Date(iso).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+}
+
+function EmailTracker({events, isDark, theme}: {events: EmailEventRow[]; isDark: boolean; theme: any}) {
+  // Each "send" is its own email_events row (its own created_at + resend_message_id)
+  // that the webhook advances sent → delivered/opened or → bounced. A resend after a
+  // bounce creates a *newer* row, so we always show the most recent attempt per
+  // recipient — never let a stale bounce outrank a fresh resend.
+  const byRecipient = new Map<string, EmailEventRow>();
+  for (const e of events) {
+    const cur = byRecipient.get(e.recipient);
+    if (!cur || e.created_at > cur.created_at) byRecipient.set(e.recipient, e);
+  }
+  let rows = Array.from(byRecipient.values());
+
+  // Once the customer's email is fixed and re-sent (often to a *different* address),
+  // the old bounced attempt is stale. Hide bounced/complained rows that a newer
+  // successful send (to any address) has superseded, so a resolved bounce disappears.
+  const SUCCESS_PATH = new Set(['sent', 'delivered', 'opened']);
+  const latestSuccessAt = rows.reduce<string>(
+    (max, r) => (SUCCESS_PATH.has(r.status) && r.created_at > max ? r.created_at : max),
+    '',
+  );
+  rows = rows.filter(
+    (r) => !((r.status === 'bounced' || r.status === 'complained') && r.created_at < latestSuccessAt),
+  );
+
+  rows = rows.sort((a, b) => a.recipient.localeCompare(b.recipient));
+
+  const dim = isDark ? theme.text.muted : '#94A3B8';
+  const line = isDark ? theme.surface.border : '#E2E8F0';
+  const lineOn = '#16a34a';
+
+  return (
+    <View style={{marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated}}>
+      {rows.map((row, idx) => {
+        const sent = true;
+        const delivered = row.status === 'delivered' || row.status === 'opened';
+        const opened = row.status === 'opened';
+        const bounced = row.status === 'bounced';
+        const complained = row.status === 'complained';
+
+        // Most-recent reached stage gets the pulse.
+        const latestStage = opened ? 'opened' : (delivered ? 'delivered' : (bounced || complained ? 'middle' : 'sent'));
+
+        // Success path is a single colour (green) end-to-end; only genuine
+        // failures (bounce/spam) break to red.
+        const middleLabel = bounced ? 'Bounced' : complained ? 'Spam' : 'Delivered';
+        const middleColor = bounced || complained ? '#dc2626' : (delivered ? '#16a34a' : dim);
+        const sentColor = '#16a34a';
+        const openedColor = opened ? '#16a34a' : dim;
+
+        const sentLineActive = delivered || bounced || complained;
+        const middleLineActive = opened;
+
+        return (
+          <View key={row.recipient} style={{marginBottom: idx === rows.length - 1 ? 0 : 16}}>
+            {/* Recipient email */}
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8}}>
+              <Ionicons name="mail-outline" size={13} color={dim} />
+              <Text style={{fontSize: 13, fontWeight: '600', color: isDark ? theme.text.body : '#0F172A', flex: 1}} numberOfLines={1}>
+                {row.recipient}
+              </Text>
+            </View>
+
+            {/* Stages: dot — line — dot — line — dot */}
+            <View style={{flexDirection: 'row', alignItems: 'center'}}>
+              {latestStage === 'sent' ? <PulseDot color={sentColor} /> : <StaticDot color={sentColor} />}
+              <View style={{flex: 1, height: 2, backgroundColor: sentLineActive ? lineOn : line, marginHorizontal: 4}} />
+              {latestStage === 'delivered' || latestStage === 'middle'
+                ? <PulseDot color={middleColor} />
+                : <StaticDot color={middleColor} dim={!delivered && !bounced && !complained} />}
+              <View style={{flex: 1, height: 2, backgroundColor: middleLineActive ? lineOn : line, marginHorizontal: 4}} />
+              {latestStage === 'opened'
+                ? <PulseDot color={openedColor} />
+                : <StaticDot color={openedColor} dim={!opened} />}
+            </View>
+
+            {/* Labels + timestamps under each dot */}
+            <View style={{flexDirection: 'row', justifyContent: 'space-between', marginTop: 6}}>
+              <StageLabel label="Sent" time={formatRel(row.created_at)} active color={sentColor} dimColor={dim} />
+              <StageLabel
+                label={middleLabel}
+                time={delivered || bounced || complained ? formatRel(row.updated_at) : 'waiting'}
+                active={delivered || bounced || complained}
+                color={middleColor}
+                dimColor={dim}
+              />
+              <StageLabel
+                label="Opened"
+                time={opened ? formatRel(row.updated_at) : 'waiting'}
+                active={opened}
+                color={openedColor}
+                dimColor={dim}
+              />
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function StaticDot({color, dim}: {color: string; dim?: boolean}) {
+  return (
+    <View style={{width: 14, height: 14, justifyContent: 'center', alignItems: 'center'}}>
+      <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: dim ? 'transparent' : color, borderWidth: dim ? 1.5 : 0, borderColor: color}} />
+    </View>
+  );
+}
+
+function StageLabel({label, time, active, color, dimColor}: {label: string; time: string; active: boolean; color: string; dimColor: string}) {
+  return (
+    <View style={{flex: 1, alignItems: 'center'}}>
+      <Text style={{fontSize: 10, fontWeight: '800', color: active ? color : dimColor, letterSpacing: 0.3, textTransform: 'uppercase'}}>{label}</Text>
+      <Text style={{fontSize: 10, color: dimColor, marginTop: 2, fontWeight: '500'}} numberOfLines={1}>{time}</Text>
+    </View>
   );
 }

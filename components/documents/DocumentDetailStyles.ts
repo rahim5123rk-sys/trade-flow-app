@@ -5,6 +5,7 @@
 
 import {Platform, StyleSheet} from 'react-native';
 import {Colors, UI} from '../../constants/theme';
+import {DS} from '../../constants/designSystem';
 
 export const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.background, padding: 16},
@@ -111,9 +112,33 @@ export const styles = StyleSheet.create({
   },
   statusChipText: {fontSize: 13, fontWeight: '500', color: UI.text.muted},
 
-  // Actions
-  actionsSection: {gap: 12, marginTop: 8, marginBottom: 20},
-  shareAction: {borderRadius: 14, overflow: 'hidden'},
+  // Actions — strict three-tier hierarchy
+  actionsSection: {gap: 10, marginTop: 8, marginBottom: 20},
+  // Primary: solid blue fill, one per screen (Share)
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 16,
+    borderRadius: DS.radius,
+    backgroundColor: DS.accent,
+  },
+  primaryBtnText: {color: DS.accentText, fontWeight: '700', fontSize: 15},
+  // Secondary: dark grey fill, white text, no border. Two half-width in a row.
+  secondaryRow: {flexDirection: 'row', gap: 10},
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: 14,
+    borderRadius: DS.radius,
+    backgroundColor: DS.secondaryBg,
+  },
+  secondaryBtnText: {color: DS.secondaryText, fontWeight: '700', fontSize: 14},
+  shareAction: {borderRadius: DS.radius, overflow: 'hidden'},
   shareGradient: {
     flexDirection: 'row',
     alignItems: 'center',

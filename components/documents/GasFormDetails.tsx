@@ -8,6 +8,7 @@ import React from 'react';
 import {Text, TouchableOpacity, View} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {Colors, UI} from '../../constants/theme';
+import {DS, dueDateColor} from '../../constants/designSystem';
 import type {CP12LockedPayload} from '../../src/services/cp12PdfGenerator';
 import type {CommissioningLockedPayload} from '../../src/services/commissioningPdfGenerator';
 import type {DecommissioningLockedPayload} from '../../src/services/decommissioningPdfGenerator';
@@ -76,12 +77,12 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color={UI.brand.primary} />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.engineer.name || 'Not specified'}</Text>
             </View>
             {cp12Payload.engineer.gasSafeNumber ? (
               <View style={styles.detailRow}>
-                <Ionicons name="shield-outline" size={16} color={UI.status.complete} />
+                <Ionicons name="shield-outline" size={16} color={DS.iconNeutral} />
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {cp12Payload.engineer.gasSafeNumber}</Text>
               </View>
             ) : null}
@@ -93,19 +94,19 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Property & People</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="home-outline" size={16} color={UI.status.inProgress} />
+              <Ionicons name="home-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.pdfData.propertyAddress || 'No address'}</Text>
             </View>
             <View style={styles.divider} />
             <View style={styles.detailRow}>
-              <Ionicons name="business-outline" size={16} color={UI.status.pending} />
+              <Ionicons name="business-outline" size={16} color={DS.iconNeutral} />
               <View>
                 <Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Landlord</Text>
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.pdfData.landlordName || '\u2014'}</Text>
               </View>
             </View>
             <View style={styles.detailRow}>
-              <Ionicons name="people-outline" size={16} color={UI.status.paid} />
+              <Ionicons name="people-outline" size={16} color={DS.iconNeutral} />
               <View>
                 <Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Tenant</Text>
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.pdfData.tenantName || '\u2014'}</Text>
@@ -154,17 +155,18 @@ export default function GasFormDetails({
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.dateRow}>
               <View style={styles.dateItem}>
-                <Ionicons name="calendar" size={18} color={UI.brand.primary} />
+                <Ionicons name="calendar" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Inspected</Text>
                   <Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{cp12Payload.pdfData.inspectionDate}</Text>
                 </View>
               </View>
               <View style={styles.dateItem}>
-                <Ionicons name="alarm" size={18} color={UI.status.pending} />
+                <Ionicons name="alarm" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Next Due</Text>
-                  <Text style={[styles.dateValue, {color: UI.status.pending}]}>{cp12Payload.pdfData.nextDueDate}</Text>
+                  {/* White/grey by default; amber only within 30 days, red overdue. */}
+                  <Text style={[styles.dateValue, {color: dueDateColor(cp12Payload.pdfData.nextDueDate, isDark ? theme.text.title : Colors.text)}]}>{cp12Payload.pdfData.nextDueDate}</Text>
                 </View>
               </View>
             </View>

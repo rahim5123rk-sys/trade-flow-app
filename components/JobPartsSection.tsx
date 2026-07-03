@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {UI} from '../constants/theme';
+import {DS} from '../constants/designSystem';
 import {useJobParts, PartStatus} from '../hooks/useJobParts';
 import {useAppTheme} from '../src/context/ThemeContext';
 
@@ -41,8 +42,8 @@ export default function JobPartsSection({jobId}: {jobId: string}) {
     <View style={[s.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
       {/* Header */}
       <View style={s.header}>
-        <View style={[s.iconWrap, {backgroundColor: 'rgba(217,119,6,0.1)'}]}>
-          <Ionicons name="construct" size={16} color="#D97706" />
+        <View style={[s.iconWrap, {backgroundColor: 'rgba(148,163,184,0.15)'}]}>
+          <Ionicons name="construct" size={16} color={DS.iconNeutral} />
         </View>
         <Text style={[s.title, isDark && {color: theme.text.title}]}>Parts Needed</Text>
         {parts.length > 0 && (
@@ -117,7 +118,7 @@ const s = StyleSheet.create({
   header: {flexDirection: 'row', alignItems: 'center', marginBottom: 12},
   iconWrap: {width: 28, height: 28, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginRight: 8},
   title: {fontSize: 15, fontWeight: '700', color: UI.text.title, flex: 1},
-  badge: {backgroundColor: '#D97706', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1},
+  badge: {backgroundColor: DS.accent, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1},
   badgeText: {color: '#fff', fontSize: 11, fontWeight: '700'},
   addRow: {flexDirection: 'row', gap: 8, marginBottom: 8},
   input: {
@@ -131,7 +132,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
   },
-  addBtn: {backgroundColor: '#D97706', width: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center'},
+  addBtn: {backgroundColor: DS.accent, width: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center'},
   empty: {color: UI.text.muted, fontSize: 13, textAlign: 'center', paddingVertical: 12},
   partRow: {
     flexDirection: 'row',

@@ -32,11 +32,13 @@ import {
   getJobAddress,
   prefillFromJob,
 } from '../../components/CustomerSelector';
+import ConfettiBurst from '../../components/ConfettiBurst';
 import {upsertSiteAddress} from '../../components/forms';
 import {GlassIconButton} from '../../components/GlassIconButton';
 import ProPaywallModal from '../../components/ProPaywallModal';
 import RichTextLineInput from '../../components/RichTextLineInput';
 import {UI} from '../../constants/theme';
+import {DS} from '../../constants/designSystem';
 import {supabase} from '../../src/config/supabase';
 import {useAuth} from '../../src/context/AuthContext';
 import {useSubscription} from '../../src/context/SubscriptionContext';
@@ -85,10 +87,10 @@ export default function CreateInvoiceScreen() {
   const [notes, setNotes] = useState('');
   const [paymentInfo, setPaymentInfo] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('');
-  const [xeroConnected, setXeroConnected] = useState(false);
   const [syncToXero, setSyncToXero] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [viewingPdf, setViewingPdf] = useState(false);
+  const [confetti, setConfetti] = useState(0);
   const [focusedDescIdx, setFocusedDescIdx] = useState<number | null>(null);
 
   // ─── Job link (if coming from a job) ──────────────────────────
@@ -113,7 +115,6 @@ export default function CreateInvoiceScreen() {
       .eq('company_id', userProfile.company_id)
       .maybeSingle();
     const hasXeroConnection = !!xeroStatus;
-    setXeroConnected(hasXeroConnection);
 
     // ─── Edit mode: load existing document ─────────────────────
     if (editId) {
@@ -166,7 +167,7 @@ export default function CreateInvoiceScreen() {
             siteContactPhone: '',
             siteContactTitle: '',
           });
-          // Don't lock fields in edit mode — show all fields editable
+          // Don't lock fields in edit mode - show all fields editable
         }
       }
       setLoading(false);
@@ -268,10 +269,6 @@ export default function CreateInvoiceScreen() {
       Alert.alert('Error', 'Add at least one item with a description.');
       return false;
     }
-    if (!customerForm.customerName.trim() && !customerForm.customerCompany.trim()) {
-      Alert.alert('Error', 'Either a customer name or company name is required.');
-      return false;
-    }
     return true;
   };
 
@@ -353,14 +350,19 @@ export default function CreateInvoiceScreen() {
         sync_to_xero: syncToXero,
       };
 
-      let resultDocId: string | null = editingDocId;
+      // editingDocId comes from route params (existing doc being edited).
+      // savedDocId is set after the FIRST save in this session for a brand-new
+      // invoice - without falling back to it, every subsequent save on the
+      // same screen would re-insert a duplicate document row.
+      const existingDocId = editingDocId ?? savedDocId;
+      let resultDocId: string | null = existingDocId;
 
-      if (editingDocId) {
+      if (existingDocId) {
         // Update existing document
         const {error} = await supabase
           .from('documents')
           .update(docPayload)
-          .eq('id', editingDocId);
+          .eq('id', existingDocId);
         if (error) throw error;
       } else {
         // Insert new document
@@ -387,7 +389,7 @@ export default function CreateInvoiceScreen() {
         });
       }
 
-      const msg = editingDocId ? 'Invoice updated.' : (isSavingDraft ? 'Invoice saved as draft.' : 'Invoice saved.');
+      const msg = editingDocId ? 'Invoice updated.' : 'Invoice saved.';
       if (editingDocId) {
         Alert.alert('Saved', msg, [
           {text: 'OK', onPress: () => router.back()},
@@ -518,12 +520,21 @@ export default function CreateInvoiceScreen() {
       if (syncToXero) {
         void supabase.functions
           .invoke('xero-push-invoice', {body: {document_id: docId}})
-          .catch(() => { /* Xero not connected or push failed — silent */ });
+          .catch(() => { /* Xero not connected or push failed - silent */ });
       }
 
-      Alert.alert('Sent', `Invoice emailed to ${recipients.join(', ')}.`, [
-        {text: 'OK', onPress: () => router.back()},
-      ]);
+      // Subtle celebration on send, then confirm once it's had a moment to play.
+      setConfetti((n) => n + 1);
+      setTimeout(() => {
+        Alert.alert('Sent', `Invoice emailed to ${recipients.join(', ')}.`, [
+          {
+            text: 'OK',
+            // Open the saved invoice so the live delivery tracker (Sent · Delivered ·
+            // Opened) is visible — same view you get when sending from document details.
+            onPress: () => router.replace({pathname: '/(app)/(tabs)/documents/[id]', params: {id: docId}} as any),
+          },
+        ]);
+      }, 850);
     } catch (e: any) {
       // Save already succeeded; only email failed
       if (e.message && !e.message.includes('save')) {
@@ -859,12 +870,6 @@ export default function CreateInvoiceScreen() {
             entering={FadeInDown.delay(250).duration(350).springify()}
             style={[st.totalsCard, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
           >
-            <LinearGradient
-              colors={UI.gradients.amberLight}
-              start={{x: 0, y: 0}}
-              end={{x: 0, y: 1}}
-              style={st.totalsAccent}
-            />
             <View style={st.totalsBody}>
               <View style={st.totalRow}>
                 <Text style={st.totalLabel}>Subtotal</Text>
@@ -882,8 +887,8 @@ export default function CreateInvoiceScreen() {
               )}
               <View style={st.totalDivider} />
               <View style={st.totalRow}>
-                <Text style={st.grandTotalLabel}>Total</Text>
-                <Text style={st.grandTotalValue}>{fmtCurrency(total)}</Text>
+                <Text style={[st.grandTotalLabel, isDark && {color: theme.text.title}]}>Total</Text>
+                <Text style={[st.grandTotalValue, isDark && {color: theme.text.title}]}>{fmtCurrency(total)}</Text>
               </View>
             </View>
           </Animated.View>
@@ -914,146 +919,7 @@ export default function CreateInvoiceScreen() {
             />
           </Animated.View>
 
-          {(xeroConnected || syncToXero) && (
-            <Animated.View
-              entering={FadeInDown.delay(325).duration(350).springify()}
-              style={[st.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
-            >
-              <View style={st.cardHeader}>
-                <View style={[st.cardIconWrap, {backgroundColor: 'rgba(19,181,234,0.12)'}]}>
-                  <Text style={st.xeroIconText}>X</Text>
-                </View>
-                <Text style={[st.cardTitle, isDark && {color: theme.text.title}]}>Xero Sync</Text>
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setSyncToXero((value) => !value)}
-                style={[
-                  st.toggleRow,
-                  isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border},
-                ]}
-              >
-                <View style={{flex: 1, paddingRight: 12}}>
-                  <Text style={[st.toggleTitle, isDark && {color: theme.text.title}]}>Sync this invoice to Xero</Text>
-                  <Text style={[st.toggleDesc, isDark && {color: theme.text.muted}]}>When this invoice is sent, GasPilot will create or update it in Xero as a draft.</Text>
-                </View>
-                <View style={[st.toggleTrack, syncToXero && st.toggleTrackOn]}>
-                  <View style={[st.toggleThumb, syncToXero && st.toggleThumbOn]} />
-                </View>
-              </TouchableOpacity>
-            </Animated.View>
-          )}
-
-          {/* ─── Action Buttons ─── */}
-          <Animated.View
-            entering={FadeInUp.delay(350).duration(400).springify()}
-            style={st.actions}
-          >
-            <TouchableOpacity
-              style={[st.draftBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
-              onPress={handleSaveDraft}
-              disabled={saving || generating}
-              activeOpacity={0.7}
-            >
-              {saving ? (
-                <ActivityIndicator color={UI.text.muted} />
-              ) : (
-                <>
-                  <Ionicons name="document-outline" size={18} color={UI.text.muted} />
-                  <Text style={st.draftBtnText}>{editingDocId ? 'Save Changes' : 'Save as Draft'}</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSaveAndEmail}
-              disabled={emailing || generating || saving}
-              style={st.generateWrap}
-            >
-              <LinearGradient
-                colors={[UI.brand.primary, '#6366f1']}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 0}}
-                style={st.generateBtn}
-              >
-                {emailing ? (
-                  <ActivityIndicator color={UI.text.white} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="mail-outline"
-                      size={20}
-                      color={UI.text.white}
-                    />
-                    <Text style={st.generateBtnText}>
-                      Save & Send Email
-                    </Text>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSaveAndGenerate}
-              disabled={generating || saving || emailing}
-              style={st.generateWrap}
-            >
-              <LinearGradient
-                colors={UI.gradients.amberOrange}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 0}}
-                style={st.generateBtn}
-              >
-                {generating ? (
-                  <ActivityIndicator color={UI.text.white} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="download-outline"
-                      size={20}
-                      color={UI.text.white}
-                    />
-                    <Text style={st.generateBtnText}>
-                      {editingDocId ? 'Save & View PDF' : 'Save & Generate PDF'}
-                    </Text>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            {(editingDocId || savedDocId) && (
-              <>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={handleViewPdf}
-                  disabled={viewingPdf}
-                  style={[st.draftBtn, {borderColor: UI.brand.primary, borderWidth: 1.5}, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.brand?.primary || UI.brand.primary}]}
-                >
-                  {viewingPdf ? (
-                    <ActivityIndicator color={UI.brand.primary} />
-                  ) : (
-                    <>
-                      <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-                      <Text style={[st.draftBtnText, {color: UI.brand.primary}]}>View Invoice PDF</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={handleSharePdf}
-                  disabled={viewingPdf}
-                  style={[st.draftBtn, {borderColor: '#059669', borderWidth: 1.5}, isDark && {backgroundColor: theme.glass.bg, borderColor: '#059669'}]}
-                >
-                  <Ionicons name="share-outline" size={18} color="#059669" />
-                  <Text style={[st.draftBtnText, {color: '#059669'}]}>Share</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </Animated.View>
+          {/* Actions now live in the sticky bottom bar (below the ScrollView). */}
 
           {/* ─── Payment Terms & Instructions (at the bottom) ─── */}
           <Animated.View
@@ -1064,10 +930,10 @@ export default function CreateInvoiceScreen() {
               <View
                 style={[
                   st.cardIconWrap,
-                  {backgroundColor: 'rgba(16,185,129,0.1)'},
+                  {backgroundColor: 'rgba(148,163,184,0.15)'},
                 ]}
               >
-                <Ionicons name="shield-checkmark" size={16} color={UI.status.complete} />
+                <Ionicons name="shield-checkmark" size={16} color={DS.iconNeutral} />
               </View>
               <Text style={[st.cardTitle, isDark && {color: theme.text.title}]}>Payment Terms</Text>
             </View>
@@ -1090,7 +956,69 @@ export default function CreateInvoiceScreen() {
             />
           </Animated.View>
         </ScrollView>
+
+        {/* ─── Sticky action bar: pinned total + primary, always visible ─── */}
+        <View
+          style={[
+            st.stickyBar,
+            {
+              paddingBottom: (insets.bottom || 12) + 4,
+              backgroundColor: isDark ? theme.surface.card : '#fff',
+              borderTopColor: isDark ? theme.surface.border : UI.surface.divider,
+            },
+          ]}
+        >
+          <View style={st.stickyTopRow}>
+            <View>
+              <Text style={[st.stickyTotalLabel, isDark && {color: theme.text.muted}]}>Total</Text>
+              <Text style={[st.stickyTotalValue, isDark && {color: theme.text.title}]}>{fmtCurrency(total)}</Text>
+            </View>
+            <TouchableOpacity
+              style={st.stickyPrimary}
+              onPress={handleSaveAndEmail}
+              disabled={emailing || generating || saving}
+              activeOpacity={0.85}
+            >
+              {emailing ? (
+                <ActivityIndicator color={DS.accentText} />
+              ) : (
+                <>
+                  <Ionicons name="mail-outline" size={20} color={DS.accentText} />
+                  <Text style={st.stickyPrimaryText}>Save & Send</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={st.stickySecondaryRow}>
+            <TouchableOpacity style={st.stickySecondary} onPress={handleSaveDraft} disabled={saving || generating || emailing} activeOpacity={0.85}>
+              {saving ? (
+                <ActivityIndicator color={DS.secondaryText} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="document-outline" size={16} color={DS.secondaryText} />
+                  <Text style={st.stickySecondaryText}>{editingDocId ? 'Save Changes' : 'Save'}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={st.stickySecondary} onPress={handleSaveAndGenerate} disabled={generating || saving || emailing} activeOpacity={0.85}>
+              {generating ? (
+                <ActivityIndicator color={DS.secondaryText} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="document-text-outline" size={16} color={DS.secondaryText} />
+                  <Text style={st.stickySecondaryText}>PDF</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={st.stickySecondary} onPress={handleSharePdf} disabled={viewingPdf} activeOpacity={0.85}>
+              <Ionicons name="share-outline" size={16} color={DS.secondaryText} />
+              <Text style={st.stickySecondaryText}>Share</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </LinearGradient>
+      <ConfettiBurst trigger={confetti} />
     </KeyboardAvoidingView>
   );
 }
@@ -1171,34 +1099,6 @@ const st = StyleSheet.create({
     color: UI.text.title,
     marginBottom: 8,
   },
-  xeroIconText: {fontSize: 18, fontWeight: '800', color: '#13B5EA'},
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: UI.surface.divider,
-    borderRadius: 14,
-    padding: 14,
-    backgroundColor: 'rgba(248,250,252,0.8)',
-  },
-  toggleTitle: {fontSize: 15, fontWeight: '700', color: UI.text.title, marginBottom: 4},
-  toggleDesc: {fontSize: 13, lineHeight: 18, color: UI.text.muted},
-  toggleTrack: {
-    width: 50,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#CBD5E1',
-    padding: 3,
-    justifyContent: 'center',
-  },
-  toggleTrackOn: {backgroundColor: '#13B5EA'},
-  toggleThumb: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  toggleThumbOn: {alignSelf: 'flex-end'},
   row: {flexDirection: 'row'},
 
   // Ref badge
@@ -1342,7 +1242,7 @@ const st = StyleSheet.create({
     marginVertical: 8,
   },
   grandTotalLabel: {fontSize: 18, fontWeight: '800', color: UI.text.title},
-  grandTotalValue: {fontSize: 22, fontWeight: '800', color: UI.status.pending},
+  grandTotalValue: {fontSize: 22, fontWeight: '800', color: UI.text.title},
 
   // Actions
   actions: {marginTop: 8, gap: 10},
@@ -1367,4 +1267,46 @@ const st = StyleSheet.create({
     padding: 16,
   },
   generateBtnText: {color: UI.text.white, fontWeight: '700', fontSize: 16},
+
+  // Sticky action bar (pinned total + 3-tier buttons)
+  stickyBar: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    gap: 10,
+  },
+  stickyTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stickyTotalLabel: {fontSize: 11, fontWeight: '800', color: UI.text.muted, textTransform: 'uppercase', letterSpacing: 0.5},
+  stickyTotalValue: {fontSize: 22, fontWeight: '800', color: UI.text.title, marginTop: 2},
+  // Primary: solid blue
+  stickyPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: DS.radius,
+    backgroundColor: DS.accent,
+    maxWidth: '62%',
+  },
+  stickyPrimaryText: {color: DS.accentText, fontWeight: '800', fontSize: 16},
+  // Secondary: dark grey fill, white text, no border
+  stickySecondaryRow: {flexDirection: 'row', gap: 8},
+  stickySecondary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: DS.radius,
+    backgroundColor: DS.secondaryBg,
+  },
+  stickySecondaryText: {color: DS.secondaryText, fontWeight: '700', fontSize: 14},
 });

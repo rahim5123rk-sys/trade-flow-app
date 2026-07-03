@@ -14,12 +14,12 @@ import { useAppTheme } from '../src/context/ThemeContext';
 interface Props {
   enabled: boolean;
   onToggle: (val: boolean) => void;
-  /** Emails already on the form (customer, landlord, tenant — filtered for non-empty) */
+  /** Emails already on the form (customer, landlord, tenant - filtered for non-empty) */
   savedEmails: string[];
   /** Called whenever the one-time email list changes */
   onOneTimeEmailsChange: (emails: string[]) => void;
   /**
-   * Pre-fill the one-time email list (document details use case — existing
+   * Pre-fill the one-time email list (document details use case - existing
    * `payment_info.oneTimeReminderEmails` from a previous save).
    * Omit or pass undefined for form screens (always starts empty).
    */
@@ -52,7 +52,7 @@ export default function ReminderSection({ enabled, onToggle, savedEmails, onOneT
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? theme.surface.elevated : '#F8F9FA', borderColor: isDark ? theme.surface.border : '#E5E7EB' }]}>
+    <View style={styles.container}>
       {/* Toggle row */}
       <TouchableOpacity style={styles.toggleRow} onPress={() => onToggle(!enabled)} activeOpacity={0.8}>
         <View style={styles.toggleLeft}>
@@ -119,7 +119,8 @@ export default function ReminderSection({ enabled, onToggle, savedEmails, onOneT
 }
 
 const styles = StyleSheet.create({
-  container: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 20 },
+  // Flat, low-weight: the toggle + emails sit inline, not in a nested card.
+  container: { borderWidth: 0, paddingVertical: 4, marginBottom: 12 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   toggleLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   toggleLabel: { fontSize: 15, fontWeight: '700' },
