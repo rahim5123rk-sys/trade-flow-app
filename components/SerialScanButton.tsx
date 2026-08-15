@@ -111,11 +111,14 @@ export default function SerialScanButton({onResult, color}: Props) {
     <>
       <TouchableOpacity
         onPress={openScanner}
-        accessibilityLabel="Scan serial number"
-        style={[styles.btn, {borderColor: isDark ? theme.surface.border : UI.surface.border, backgroundColor: isDark ? theme.surface.elevated : '#fff'}]}
-        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel="Scan serial number with camera"
+        hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+        style={[styles.chip, {backgroundColor: accent + '1A', borderColor: accent + '40'}]}
+        activeOpacity={0.7}
       >
-        <Ionicons name="scan-outline" size={20} color={accent} />
+        <Ionicons name="scan-outline" size={16} color={accent} />
+        <Text style={[styles.chipText, {color: accent}]}>Scan</Text>
       </TouchableOpacity>
 
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -185,14 +188,16 @@ export default function SerialScanButton({onResult, color}: Props) {
 }
 
 const styles = StyleSheet.create({
-  btn: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
+  chip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1,
   },
+  chipText: {fontSize: 13, fontWeight: '700'},
   modalRoot: {flex: 1, backgroundColor: '#000'},
   overlay: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   reticle: {

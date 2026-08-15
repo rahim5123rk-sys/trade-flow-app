@@ -325,14 +325,7 @@ export default function ServiceScreen() {
             <FormInput label="Make" value={form.make} onChange={(v) => {updateField('make', v); setShowMakeSuggestions(true);}} placeholder="e.g. Worcester" />
             <AutocompleteSuggestions value={form.make} suggestions={getBrandsForCategory(form.category)} visible={showMakeSuggestions} onSelect={(v) => {updateField('make', v); setShowMakeSuggestions(false);}} />
             <FormInput label="Model" value={form.model} onChange={(v) => updateField('model', v)} placeholder="e.g. Greenstar 30i" />
-            <View style={{flexDirection: 'row', alignItems: 'flex-end', gap: 8}}>
-              <View style={{flex: 1}}>
-                <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" />
-              </View>
-              <View style={{paddingBottom: 2}}>
-                <SerialScanButton onResult={(v) => updateField('serialNumber', v)} />
-              </View>
-            </View>
+            <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" rightAccessory={<SerialScanButton onResult={(v) => updateField('serialNumber', v)} />} />
             <FormInput label="GC Number" value={form.gcNumber} onChange={(v) => updateField('gcNumber', v)} placeholder="GC number" />
 
             {showBoilerFields && (
@@ -630,12 +623,14 @@ function FormInput({
   onChange,
   placeholder,
   keyboardType,
+  rightAccessory,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
   keyboardType?: 'default' | 'decimal-pad' | 'numeric';
+  rightAccessory?: React.ReactNode;
 }) {
   const {isDark, theme} = useAppTheme();
   return (
@@ -651,6 +646,7 @@ function FormInput({
           keyboardType={keyboardType}
           keyboardAppearance={isDark ? 'dark' : 'light'}
         />
+        {rightAccessory ? <View style={{marginLeft: 8}}>{rightAccessory}</View> : null}
       </View>
     </View>
   );

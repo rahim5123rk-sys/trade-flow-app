@@ -17,6 +17,8 @@ interface InputProps extends TextInputProps {
   error?: string;
   required?: boolean;
   containerStyle?: ViewStyle;
+  /** Rendered inside the field on the right (e.g. a scan button). */
+  rightAccessory?: React.ReactNode;
 }
 
 export function Input({
@@ -27,6 +29,7 @@ export function Input({
   containerStyle,
   multiline,
   style,
+  rightAccessory,
   ...rest
 }: InputProps) {
   const { theme, isDark } = useAppTheme();
@@ -66,6 +69,7 @@ export function Input({
           textAlignVertical={multiline ? 'top' : 'center'}
           {...rest}
         />
+        {rightAccessory ? <View style={styles.rightAccessory}>{rightAccessory}</View> : null}
       </View>
       {error && <Text style={[styles.errorText, { color: theme.brand?.danger || Colors.danger }]}>{error}</Text>}
     </View>
@@ -104,6 +108,9 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginRight: 10,
+  },
+  rightAccessory: {
+    marginLeft: 8,
   },
   input: {
     flex: 1,

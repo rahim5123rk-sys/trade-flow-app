@@ -301,6 +301,16 @@ export default function UnifiedJobList() {
     else if (tab === 'completed') setCompletedStatusFilter(key as CompletedStatusFilter);
   };
 
+  // How many non-default filter/sort controls are active — drives the badge on
+  // the Filter & Sort button.
+  const activeControlsCount = useMemo(() => {
+    let n = 0;
+    if (isAdmin && filter !== 'all') n += 1;
+    if (selectedStatusChip !== 'all') n += 1;
+    if (sortKey !== 'scheduled' || !sortAsc) n += 1;
+    return n;
+  }, [isAdmin, filter, selectedStatusChip, sortKey, sortAsc]);
+
   // Split active jobs into missed (scheduled before today, still open) and
   // upcoming (today + future). Shown as separate sections on the Active tab.
   const {missedJobs, upcomingJobs} = useMemo(() => {
@@ -377,16 +387,6 @@ export default function UnifiedJobList() {
     const nextStatus = getNextStatus(item.status);
     const prevStatus = getPrevStatus(item.status);
 
-    // First tap expands the card to show key details; a second tap opens the
-    // full job view.
-    const handleCardPress = () => {
-      if (isExpanded) {
-        router.push({pathname: '/(app)/jobs/[id]', params: {id: item.id, from: 'jobs'}} as any);
-      } else {
-        setExpandedJobId(item.id);
-      }
-    };
-
     return (
       <Animated.View entering={FadeInDown.delay(Math.min(index * 30, 200)).duration(300)}>
         <SwipeableJobCard
@@ -405,22 +405,23 @@ export default function UnifiedJobList() {
               styles.card,
               isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border},
             ]}
-            onPress={handleCardPress}
+            onPress={() => router.push({pathname: '/(app)/jobs/[id]', params: {id: item.id, from: 'jobs'}} as any)}
             activeOpacity={0.72}
           >
-            <View style={styles.cardBody}>
-              <View style={styles.jobRow}>
-                <Text style={[styles.timeText, {color: theme.text.muted}]}>{time}</Text>
-                <View style={styles.timeDivider} />
+            <View style={styles.jobRow}>
+              <View style={styles.timeCol}>
+                <Text style={[styles.timeText, {color: theme.text.title}]}>{time}</Text>
+                <Text style={[styles.timeDate, {color: theme.text.muted}]}>{dateStr}</Text>
+              </View>
 
-                <View style={styles.jobInfo}>
-                  <Text style={[styles.jobTitle, {color: theme.text.title}]} numberOfLines={1}>{item.title}</Text>
-                  <Text style={[styles.customer, {color: theme.text.body}]} numberOfLines={1}>
-                    <Text style={!hasCustomer ? styles.noCustomer : undefined}>{hasCustomer ? item.customer_snapshot.name : 'No customer'}</Text>
-                    <Text style={styles.customerMeta}>{`  •  ${dateStr}`}</Text>
-                  </Text>
-                </View>
+              <View style={styles.jobInfo}>
+                <Text style={[styles.jobTitle, {color: theme.text.title}]} numberOfLines={2}>{item.title}</Text>
+                <Text style={[styles.customer, {color: hasCustomer ? theme.text.body : theme.text.muted}]} numberOfLines={1}>
+                  {hasCustomer ? item.customer_snapshot.name : 'No customer'}
+                </Text>
+              </View>
 
+              <View style={styles.rowRight}>
                 <View
                   style={[
                     styles.statusPill,
@@ -440,29 +441,35 @@ export default function UnifiedJobList() {
                           ? styles.statusTextInProgress
                           : styles.statusTextPending,
                     ]}
+                    numberOfLines={1}
                   >
                     {item.status.replace('_', ' ')}
                   </Text>
                 </View>
+
+                <TouchableOpacity
+                  onPress={() => setExpandedJobId(isExpanded ? null : item.id)}
+                  hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+                  style={styles.chevronBtn}
+                  accessibilityLabel={isExpanded ? 'Collapse job details' : 'Expand job details'}
+                >
+                  <Ionicons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={theme.text.muted} />
+                </TouchableOpacity>
               </View>
             </View>
 
             {isExpanded ? (
               <Animated.View entering={FadeInDown.duration(160)} style={[styles.expandedDetails, {borderTopColor: theme.surface.border}]}>
-                <View style={styles.expandedRow}>
-                  <Ionicons name="calendar-outline" size={15} color={theme.text.muted} />
-                  <Text style={[styles.expandedText, {color: theme.text.body}]}>{dateStr} · {time}</Text>
-                </View>
-                {hasCustomer ? (
-                  <View style={styles.expandedRow}>
-                    <Ionicons name="person-outline" size={15} color={theme.text.muted} />
-                    <Text style={[styles.expandedText, {color: theme.text.body}]} numberOfLines={1}>{item.customer_snapshot.name}</Text>
-                  </View>
-                ) : null}
                 {jobAddress ? (
                   <View style={styles.expandedRow}>
                     <Ionicons name="location-outline" size={15} color={theme.text.muted} />
                     <Text style={[styles.expandedText, {color: theme.text.body}]} numberOfLines={2}>{jobAddress}</Text>
+                  </View>
+                ) : null}
+                {item.notes ? (
+                  <View style={styles.expandedRow}>
+                    <Ionicons name="document-text-outline" size={15} color={theme.text.muted} />
+                    <Text style={[styles.expandedText, {color: theme.text.body}]} numberOfLines={3}>{item.notes}</Text>
                   </View>
                 ) : null}
                 {typeof item.price === 'number' && item.price > 0 ? (
@@ -471,11 +478,16 @@ export default function UnifiedJobList() {
                     <Text style={[styles.expandedText, {color: theme.text.body}]}>£{item.price.toFixed(2)}</Text>
                   </View>
                 ) : null}
-                <Text style={[styles.expandedHint, {color: theme.text.muted}]}>Tap again to open full job</Text>
+                <TouchableOpacity
+                  onPress={() => router.push({pathname: '/(app)/jobs/[id]', params: {id: item.id, from: 'jobs'}} as any)}
+                  style={[styles.openJobBtn, {borderColor: theme.brand.primary}]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.openJobText, {color: theme.brand.primary}]}>Open full job</Text>
+                  <Ionicons name="arrow-forward" size={14} color={theme.brand.primary} />
+                </TouchableOpacity>
               </Animated.View>
             ) : null}
-
-            <Ionicons name={isExpanded ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.surface.border} style={styles.cardChevron} />
           </TouchableOpacity>
         </SwipeableJobCard>
       </Animated.View>
@@ -492,20 +504,11 @@ export default function UnifiedJobList() {
       />
 
       <Animated.View entering={FadeInDown.delay(40).springify()} style={styles.header}>
-        <View>
-          <Text style={[styles.title, {color: theme.text.title}]}>Jobs</Text>
-          <Text style={[styles.subtitle, {color: theme.text.muted}]}>
-            {tab === 'workers'
-              ? 'Select a worker to see their assigned jobs'
-              : isAdmin
-                ? 'Switch between active and completed work'
-                : 'Your active and completed jobs'}
-          </Text>
-        </View>
+        <Text style={[styles.title, {color: theme.text.title}]}>Jobs</Text>
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(50).springify()} style={styles.searchWrap}>
-        <View style={[styles.searchBar, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
+      <Animated.View entering={FadeInDown.delay(50).springify()} style={styles.searchRowWrap}>
+        <View style={[styles.searchBar, {flex: 1}, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
           <Ionicons name="search" size={16} color={theme.text.muted} />
           <TextInput
             value={searchQuery}
@@ -524,6 +527,20 @@ export default function UnifiedJobList() {
             </TouchableOpacity>
           )}
         </View>
+        {tab !== 'workers' && (
+          <TouchableOpacity
+            style={[styles.filterSortBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}, activeControlsCount > 0 && {borderColor: theme.brand.primary}]}
+            onPress={() => setShowSortMenu(true)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="options-outline" size={18} color={activeControlsCount > 0 ? theme.brand.primary : theme.text.body} />
+            {activeControlsCount > 0 ? (
+              <View style={[styles.filterBadge, {backgroundColor: theme.brand.primary}]}>
+                <Text style={styles.filterBadgeText}>{activeControlsCount}</Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
+        )}
       </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(60).springify()} style={styles.toggleWrap}>
@@ -538,82 +555,72 @@ export default function UnifiedJobList() {
         />
       </Animated.View>
 
-      {isAdmin && tab !== 'workers' && (
-        <Animated.View entering={FadeInDown.delay(80).springify()} style={styles.toggleWrap}>
-          <SegmentedControl
-            segments={[
-              {key: 'all', label: 'All Jobs'},
-              {key: 'mine', label: 'My Jobs'},
-            ]}
-            value={filter}
-            onChange={(k) => setFilter(k as ScopeFilter)}
-          />
-        </Animated.View>
-      )}
+      {/* Filter & Sort bottom sheet — consolidates scope, status and sorting. */}
+      <Modal visible={showSortMenu} transparent animationType="slide" onRequestClose={() => setShowSortMenu(false)}>
+        <TouchableOpacity style={styles.sheetBackdrop} activeOpacity={1} onPress={() => setShowSortMenu(false)}>
+          <TouchableOpacity activeOpacity={1} style={[styles.sheet, isDark && {backgroundColor: theme.surface.card}]}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetTitle, {color: theme.text.title}]}>Filter & Sort</Text>
+              {activeControlsCount > 0 ? (
+                <TouchableOpacity onPress={() => { if (isAdmin) setFilter('all'); if (tab === 'active') setActiveStatusFilter('all'); else if (tab === 'completed') setCompletedStatusFilter('all'); setSortKey('scheduled'); setSortAsc(true); }}>
+                  <Text style={[styles.sheetReset, {color: theme.brand.primary}]}>Reset</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
 
-      {statusChips.length > 0 && (
-        <Animated.View entering={FadeInDown.delay(90).springify()} style={styles.filterChipsRow}>
-          {statusChips.map((chip) => {
-            const isActive = chip.key === selectedStatusChip;
-            return (
-              <TouchableOpacity
-                key={chip.key}
-                style={[
-                  styles.filterChip,
-                  isActive
-                    ? [styles.filterChipActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)', borderColor: theme.brand.primary}]
-                    : [styles.filterChipInactive, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}],
-                ]}
-                onPress={() => onSelectStatusChip(chip.key)}
-                activeOpacity={0.75}
-              >
-                <Text style={[styles.filterChipText, {color: isActive ? theme.brand.primary : theme.text.body}]}>
-                  {chip.label}
-                </Text>
+            {isAdmin && (
+              <>
+                <Text style={[styles.sheetSectionLabel, {color: theme.text.muted}]}>Show</Text>
+                <View style={styles.sheetChipRow}>
+                  {[{key: 'all', label: 'All Jobs'}, {key: 'mine', label: 'My Jobs'}].map((opt) => {
+                    const on = filter === opt.key;
+                    return (
+                      <TouchableOpacity key={opt.key} onPress={() => setFilter(opt.key as ScopeFilter)} activeOpacity={0.75}
+                        style={[styles.sheetChip, {borderColor: on ? theme.brand.primary : theme.surface.border, backgroundColor: on ? theme.brand.primary + '1A' : 'transparent'}]}>
+                        <Text style={[styles.sheetChipText, {color: on ? theme.brand.primary : theme.text.body}]}>{opt.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            {statusChips.length > 0 && (
+              <>
+                <Text style={[styles.sheetSectionLabel, {color: theme.text.muted}]}>Status</Text>
+                <View style={styles.sheetChipRow}>
+                  {statusChips.map((chip) => {
+                    const on = chip.key === selectedStatusChip;
+                    return (
+                      <TouchableOpacity key={chip.key} onPress={() => onSelectStatusChip(chip.key)} activeOpacity={0.75}
+                        style={[styles.sheetChip, {borderColor: on ? theme.brand.primary : theme.surface.border, backgroundColor: on ? theme.brand.primary + '1A' : 'transparent'}]}>
+                        <Text style={[styles.sheetChipText, {color: on ? theme.brand.primary : theme.text.body}]}>{chip.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            <View style={styles.sheetSortHeader}>
+              <Text style={[styles.sheetSectionLabel, {color: theme.text.muted, marginBottom: 0}]}>Sort by</Text>
+              <TouchableOpacity onPress={() => setSortAsc((v) => !v)} style={[styles.sheetDirBtn, {borderColor: theme.surface.border}]} activeOpacity={0.75}>
+                <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={14} color={theme.text.body} />
+                <Text style={[styles.sheetChipText, {color: theme.text.body}]}>{sortAsc ? 'Ascending' : 'Descending'}</Text>
               </TouchableOpacity>
-            );
-          })}
-        </Animated.View>
-      )}
-
-      {tab !== 'workers' && (
-        <View style={styles.sortRow}>
-          <TouchableOpacity
-            style={[styles.sortBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
-            onPress={() => setShowSortMenu(true)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="swap-vertical" size={15} color={theme.text.body} />
-            <Text style={[styles.sortBtnText, {color: theme.text.body}]}>
-              {SORT_OPTIONS.find((o) => o.key === sortKey)?.label}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.sortDirBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
-            onPress={() => setSortAsc((v) => !v)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={15} color={theme.text.body} />
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <Modal visible={showSortMenu} transparent animationType="fade" onRequestClose={() => setShowSortMenu(false)}>
-        <TouchableOpacity style={styles.sortBackdrop} activeOpacity={1} onPress={() => setShowSortMenu(false)}>
-          <View style={[styles.sortMenu, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}>
-            <Text style={[styles.sortMenuTitle, {color: theme.text.muted}]}>Sort by</Text>
+            </View>
             {SORT_OPTIONS.map((opt) => (
-              <TouchableOpacity
-                key={opt.key}
-                style={styles.sortMenuItem}
-                onPress={() => {setSortKey(opt.key); setShowSortMenu(false);}}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.sortMenuItemText, {color: theme.text.title}]}>{opt.label}</Text>
+              <TouchableOpacity key={opt.key} style={styles.sheetSortItem} onPress={() => setSortKey(opt.key)} activeOpacity={0.7}>
+                <Text style={[styles.sheetSortText, {color: theme.text.title}]}>{opt.label}</Text>
                 {sortKey === opt.key ? <Ionicons name="checkmark" size={18} color={theme.brand.primary} /> : null}
               </TouchableOpacity>
             ))}
-          </View>
+
+            <TouchableOpacity style={[styles.sheetDone, {backgroundColor: theme.brand.primary}]} onPress={() => setShowSortMenu(false)} activeOpacity={0.85}>
+              <Text style={styles.sheetDoneText}>Show results</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -673,11 +680,11 @@ export default function UnifiedJobList() {
                   disabled={!collapsible}
                   onPress={collapsible ? () => setMissedCollapsed((c) => !c) : undefined}
                 >
-                  <Text style={[styles.sectionHeaderText, {color: isMissedSection ? '#B91C1C' : theme.text.title}]}>
+                  <Text style={[styles.sectionHeaderText, {color: isMissedSection ? (isDark ? '#F87171' : '#DC2626') : theme.text.title}]}>
                     {item.title}
                   </Text>
                   {collapsible ? (
-                    <Ionicons name={missedCollapsed ? 'chevron-down' : 'chevron-up'} size={16} color="#B91C1C" />
+                    <Ionicons name={missedCollapsed ? 'chevron-down' : 'chevron-up'} size={16} color={isDark ? '#F87171' : '#DC2626'} />
                   ) : null}
                 </TouchableOpacity>
               );
@@ -766,6 +773,14 @@ const styles = StyleSheet.create({
   sectionHeaderRow: {paddingTop: 6, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   sectionHeaderText: {fontSize: 14, fontWeight: '700'},
   toggleWrap: {paddingHorizontal: 16, marginBottom: 12},
+  searchRowWrap: {paddingHorizontal: 16, marginTop: 4, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10},
+  filterSortBtn: {
+    width: 44, height: 44, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(15,23,42,0.08)',
+  },
+  filterBadge: {position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4},
+  filterBadgeText: {color: '#fff', fontSize: 11, fontWeight: '800'},
   searchWrap: {paddingHorizontal: 16, marginTop: 4, marginBottom: 10},
   searchBar: {
     flexDirection: 'row',
@@ -848,48 +863,39 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    overflow: 'hidden',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 1},
     shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 2,
   },
-  cardBody: {flex: 1, paddingVertical: 14, paddingHorizontal: 14},
-  jobRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
-  timeText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: UI.text.muted,
-    width: 52,
-    fontVariant: ['tabular-nums'],
-  },
-  timeDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: 'rgba(148,163,184,0.28)',
-  },
+  jobRow: {flexDirection: 'row', alignItems: 'flex-start', gap: 12},
+  timeCol: {width: 50, alignItems: 'flex-start', paddingTop: 1},
+  timeText: {fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums']},
+  timeDate: {fontSize: 11, marginTop: 2, fontVariant: ['tabular-nums']},
   jobInfo: {flex: 1},
+  rowRight: {alignItems: 'flex-end', gap: 6},
   statusPill: {
     alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  statusPillPending: {backgroundColor: '#F6ECDD'},
-  statusPillInProgress: {backgroundColor: '#F3F4F6'},
-  statusPillComplete: {backgroundColor: 'rgba(16,185,129,0.12)'},
-  status: {fontSize: 11, fontWeight: '700', textTransform: 'capitalize'},
+  statusPillPending: {backgroundColor: 'rgba(217,119,6,0.14)'},
+  statusPillInProgress: {backgroundColor: 'rgba(37,99,235,0.14)'},
+  statusPillComplete: {backgroundColor: 'rgba(16,185,129,0.16)'},
+  status: {fontSize: 11, fontWeight: '800', textTransform: 'capitalize'},
   statusTextPending: {color: '#B45309'},
-  statusTextInProgress: {color: '#4B5563'},
-  statusTextComplete: {color: Colors.success},
-  jobTitle: {fontSize: 16, fontWeight: '700', color: UI.text.title},
-  customer: {fontSize: 13, color: UI.text.body, flex: 1, marginTop: 2},
+  statusTextInProgress: {color: '#2563EB'},
+  statusTextComplete: {color: '#059669'},
+  chevronBtn: {padding: 2},
+  jobTitle: {fontSize: 16, fontWeight: '700', lineHeight: 21},
+  customer: {fontSize: 13, marginTop: 3},
   noCustomer: {fontStyle: 'italic', color: '#9CA3AF'},
-  customerMeta: {fontVariant: ['tabular-nums']},
-  cardChevron: {marginRight: 14},
+  openJobBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderRadius: 10, paddingVertical: 9, marginTop: 6},
+  openJobText: {fontSize: 13, fontWeight: '700'},
   // Sort control
   sortRow: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 10},
   sortBtn: {
@@ -908,7 +914,24 @@ const styles = StyleSheet.create({
   sortMenuTitle: {fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 4},
   sortMenuItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 13},
   sortMenuItemText: {fontSize: 15, fontWeight: '600'},
-  // Expanded job details (first-tap preview)
+  // Filter & Sort bottom sheet
+  sheetBackdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end'},
+  sheet: {backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 34},
+  sheetHandle: {alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(148,163,184,0.5)', marginBottom: 14},
+  sheetHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8},
+  sheetTitle: {fontSize: 19, fontWeight: '800'},
+  sheetReset: {fontSize: 14, fontWeight: '700'},
+  sheetSectionLabel: {fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 14, marginBottom: 8},
+  sheetChipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  sheetChip: {borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9},
+  sheetChipText: {fontSize: 13, fontWeight: '700'},
+  sheetSortHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 4},
+  sheetDirBtn: {flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6},
+  sheetSortItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(148,163,184,0.2)'},
+  sheetSortText: {fontSize: 15, fontWeight: '600'},
+  sheetDone: {borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginTop: 18},
+  sheetDoneText: {color: '#fff', fontSize: 15, fontWeight: '700'},
+  // Expanded job details
   expandedDetails: {marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 7},
   expandedRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   expandedText: {fontSize: 13, flex: 1},

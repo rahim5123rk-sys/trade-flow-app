@@ -80,10 +80,7 @@ export default function WarningHazardScreen() {
               <View style={{flex: 1}}><Input label="Model" value={form.model} onChangeText={(value) => updateField('model', value)} placeholder="Model" /></View>
             </View>
             <View style={styles.row}>
-              <View style={{flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 6}}>
-                <View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} placeholder="Serial number" /></View>
-                <View style={{paddingBottom: 2}}><SerialScanButton onResult={(v) => updateField('serialNumber', v)} /></View>
-              </View>
+              <View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} placeholder="Serial number" rightAccessory={<SerialScanButton onResult={(v) => updateField('serialNumber', v)} />} /></View>
               <View style={{flex: 1}}><Input label="GC number" value={form.gcNumber} onChangeText={(value) => updateField('gcNumber', value)} placeholder="GC number" /></View>
             </View>
             {showBoilerFields ? <DropdownField label="Boiler type" value={form.boilerType} options={[...BOILER_TYPES]} onChange={(value) => updateField('boilerType', value as BoilerType)} /> : null}
