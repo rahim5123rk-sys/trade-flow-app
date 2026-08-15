@@ -26,10 +26,14 @@ import EmailRecipientsList from '../../../../components/EmailRecipientsList';
 import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {stripHtml} from '../../../../components/RichTextLineInput';
 import ConfettiBurst from '../../../../components/ConfettiBurst';
+import SuccessCheck from '../../../../components/ui/SuccessCheck';
+import {hapticLight} from '../../../../components/ui/haptics';
+import StatusPill from '../../../../components/ui/StatusPill';
+import Copyable from '../../../../components/ui/Copyable';
 import {styles} from '../../../../components/documents/DocumentDetailStyles';
 import GasFormDetails from '../../../../components/documents/GasFormDetails';
 import {Colors, UI} from '../../../../constants/theme';
-import {DS, dueDateColor} from '../../../../constants/designSystem';
+import {DS, dueDateColor, fmtCurrency, secondaryColors, statusKind, tabular} from '../../../../constants/designSystem';
 import {supabase} from '../../../../src/config/supabase';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useOfflineMode} from '../../../../src/context/OfflineContext';
@@ -40,7 +44,8 @@ import type {CommissioningLockedPayload} from '../../../../src/services/commissi
 import type {CP12LockedPayload} from '../../../../src/services/cp12PdfGenerator';
 import type {DecommissioningLockedPayload} from '../../../../src/services/decommissioningPdfGenerator';
 import {duplicateDocument, editDocument, formatDisplayDate} from '../../../../src/services/documentActions';
-import {createQuoteResponseToken, sanitizeRecipients, sendCp12CertificateEmail} from '../../../../src/services/email';
+import {cancelInvoiceOverdueReminder} from '../../../../src/services/notifications';
+import {composeOverdueReminder, createQuoteResponseToken, sanitizeRecipients, sendCp12CertificateEmail, sendOverdueInvoiceEmail} from '../../../../src/services/email';
 import type {InstallationCertLockedPayload} from '../../../../src/services/installationCertPdfGenerator';
 import {
   generateRegisteredPdf,
@@ -83,6 +88,10 @@ export default function DocumentDetailScreen() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
   const [additionalSendEmails, setAdditionalSendEmails] = useState<string[]>([]);
+  const [showOverdueModal, setShowOverdueModal] = useState(false);
+  const [overdueSubject, setOverdueSubject] = useState('');
+  const [overdueRecipients, setOverdueRecipients] = useState<string[]>([]);
+  const [sendingOverdue, setSendingOverdue] = useState(false);
   // Per-email tracker: each row is one email Resend handled. Drives the
   // "Sent · Delivered · Opened" tracker pills shown in the header.
   const [emailEvents, setEmailEvents] = useState<{
@@ -96,6 +105,7 @@ export default function DocumentDetailScreen() {
   const [xeroConnected, setXeroConnected] = useState(false);
   const [syncToXero, setSyncToXero] = useState(false);
   const [confetti, setConfetti] = useState(0);
+  const [emailSuccess, setEmailSuccess] = useState(false);
   const {theme, isDark} = useAppTheme();
 
   useEffect(() => {
@@ -228,6 +238,11 @@ export default function DocumentDetailScreen() {
       .eq('id', doc.id);
     if (!error) {
       setDoc({...doc, status: newStatus as any});
+
+      // Clear the local overdue reminder once the invoice is settled.
+      if (isInvoice && newStatus === 'Paid') {
+        void cancelInvoiceOverdueReminder(doc.id);
+      }
 
       if (isInvoice && syncToXero && doc.status === 'Draft' && newStatus !== 'Draft') {
         void pushInvoiceToXero(doc.id).catch(() => {
@@ -483,14 +498,9 @@ export default function DocumentDetailScreen() {
         });
       }
 
-      setShowEmailModal(false);
-      // Refresh email status after sending
-      fetchEmailStatus();
-      // Subtle celebration, then confirm once it's had a moment to play.
-      setConfetti((n) => n + 1);
-      setTimeout(() => {
-        Alert.alert('Email Sent', `Document emailed to ${recipients.join(', ')}.`);
-      }, 850);
+      // Success: play a 400ms checkmark over the modal, then dismiss into
+      // the updated delivery tracker (SuccessCheck fires the success haptic).
+      setEmailSuccess(true);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to send email.');
     }
@@ -534,7 +544,10 @@ export default function DocumentDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             const {error} = await supabase.from('documents').delete().eq('id', doc.id);
-            if (!error) router.back();
+            if (!error) {
+              void cancelInvoiceOverdueReminder(doc.id);
+              router.back();
+            }
             else Alert.alert('Error', 'Could not delete.');
           },
         },
@@ -692,6 +705,65 @@ export default function DocumentDetailScreen() {
 
   const isBusy = sharing || updating || duplicating || viewing || sendingEmail;
 
+  // ── Overdue invoice reminder ──
+  const daysOverdue = (() => {
+    if (!isInvoice || !doc.expiry_date) return 0;
+    const due = new Date(doc.expiry_date).getTime();
+    if (Number.isNaN(due)) return 0;
+    return Math.floor((Date.now() - due) / 86400000);
+  })();
+  const isOverdue = isInvoice && doc.status !== 'Paid' && daysOverdue > 0;
+
+  const overduePreview = composeOverdueReminder({
+    customerName: doc.customer_snapshot?.name || '',
+    invoiceRef: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
+    amountDue: fmtCurrency(doc.total),
+    dueDate: doc.expiry_date ? formatDisplayDate(doc.expiry_date) : '',
+    daysOverdue,
+  });
+
+  const openOverdueModal = () => {
+    setOverdueSubject(overduePreview.subject);
+    setOverdueRecipients(doc.customer_snapshot?.email ? [doc.customer_snapshot.email] : []);
+    setShowOverdueModal(true);
+  };
+
+  const handleSendOverdue = async () => {
+    if (!userProfile?.company_id) return;
+    const recipients = sanitizeRecipients(overdueRecipients);
+    if (recipients.length === 0) {
+      Alert.alert('No recipient', 'Add at least one valid email address.');
+      return;
+    }
+    setSendingOverdue(true);
+    try {
+      const docData = buildDocData();
+      if (!docData) throw new Error('Could not build invoice data.');
+      const pdfBase64 = await generateDocumentBase64(docData, userProfile.company_id);
+      await sendOverdueInvoiceEmail({
+        to: recipients,
+        subjectOverride: overdueSubject,
+        input: {
+          customerName: doc.customer_snapshot?.name || '',
+          invoiceRef: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
+          amountDue: fmtCurrency(doc.total),
+          dueDate: doc.expiry_date ? formatDisplayDate(doc.expiry_date) : '',
+          daysOverdue,
+        },
+        pdfBase64,
+        documentId: doc.id,
+      });
+      // Reflect the chase in the invoice status.
+      if (doc.status !== 'Overdue') await updateStatus('Overdue');
+      setShowOverdueModal(false);
+      Alert.alert('Reminder sent', `Overdue reminder emailed to ${recipients.join(', ')}.`);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to send overdue reminder.');
+    } finally {
+      setSendingOverdue(false);
+    }
+  };
+
   return (
     <>
     <ScrollView style={[styles.container, isDark && {backgroundColor: theme.surface.base}]} contentContainerStyle={{paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40}}>
@@ -705,8 +777,9 @@ export default function DocumentDetailScreen() {
       <Animated.View entering={FadeInDown.delay(50).springify()}>
         <View style={[styles.headerCard, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
           <View style={styles.headerTop}>
-            <View style={[styles.typeIcon, {backgroundColor: typeConfig.bg}]}>
-              <Ionicons name={typeConfig.icon} size={28} color={typeConfig.color} />
+            {/* Everything-blue type icon (one accent, consistent app-wide). */}
+            <View style={[styles.typeIcon, {backgroundColor: 'rgba(37,99,235,0.10)'}]}>
+              <Ionicons name={typeConfig.icon} size={28} color={DS.accent} />
             </View>
             <View style={{flex: 1}}>
               <Text style={[styles.docType, isDark && {color: theme.text.muted}]}>{typeConfig.label}</Text>
@@ -720,11 +793,10 @@ export default function DocumentDetailScreen() {
                       : `#${String(doc.number).padStart(4, '0')}`}
               </Text>
             </View>
-            <View style={[styles.statusBadgeLg, {backgroundColor: isGasForm ? UI.surface.base : statusStyle.bg}]}>
-              <Text style={[styles.statusTextLg, {color: isGasForm ? '#0284c7' : statusStyle.color}]}>
-                {isGasForm ? 'Issued' : doc.status}
-              </Text>
-            </View>
+            <StatusPill
+              label={isGasForm ? 'Issued' : doc.status}
+              kind={isGasForm ? 'success' : statusKind(doc.status)}
+            />
           </View>
 
           {/* Live email delivery tracker — per-recipient timeline with a
@@ -756,10 +828,12 @@ export default function DocumentDetailScreen() {
               );
             })() : null}
             {doc.reference && !isGasForm ? (
-              <View style={styles.metaItem}>
-                <Ionicons name="bookmark-outline" size={14} color={isDark ? theme.text.muted : Colors.textLight} />
-                <Text style={[styles.metaText, isDark && {color: theme.text.muted}]}>Ref: {doc.reference}</Text>
-              </View>
+              <Copyable value={doc.reference}>
+                <View style={styles.metaItem}>
+                  <Ionicons name="bookmark-outline" size={14} color={isDark ? theme.text.muted : Colors.textLight} />
+                  <Text style={[styles.metaText, tabular, isDark && {color: theme.text.muted}]}>Ref: {doc.reference}</Text>
+                </View>
+              </Copyable>
             ) : null}
           </View>
         </View>
@@ -816,19 +890,21 @@ export default function DocumentDetailScreen() {
             <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Items</Text>
             <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
               {doc.items?.map((item: any, idx: number) => (
-                <View key={idx} style={[styles.itemRow, idx > 0 && {borderTopWidth: 1, borderTopColor: UI.surface.elevated, paddingTop: 10}]}>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.itemDesc, isDark && {color: theme.text.title}]}>{stripHtml(item.description) || 'Item'}</Text>
-                    <Text style={[styles.itemMeta, isDark && {color: theme.text.muted}]}>{item.quantity} x £{item.unitPrice?.toFixed(2)}</Text>
+                <View key={idx} style={[styles.itemRow, idx > 0 && {borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : DS.border, paddingTop: 10}]}>
+                  <View style={{flex: 1, paddingRight: 12}}>
+                    <Text style={[styles.itemDesc, isDark && {color: theme.text.title}]} numberOfLines={2}>{stripHtml(item.description) || 'Item'}</Text>
+                    {item.quantity > 1 ? (
+                      <Text style={[styles.itemMeta, tabular, isDark && {color: theme.text.muted}]}>{item.quantity} × {fmtCurrency(item.unitPrice)}</Text>
+                    ) : null}
                   </View>
-                  <Text style={[styles.itemTotal, isDark && {color: theme.text.title}]}>£{(item.quantity * item.unitPrice).toFixed(2)}</Text>
+                  <Text style={[styles.itemTotal, tabular, isDark && {color: theme.text.title}]}>{fmtCurrency(item.quantity * item.unitPrice)}</Text>
                 </View>
               ))}
 
               <View style={[styles.totalsDivider, isDark && {backgroundColor: theme.surface.divider}]} />
               <View style={styles.totalRow}>
                 <Text style={[styles.totalLabel, isDark && {color: theme.text.title}]}>Total</Text>
-                <Text style={styles.totalValue}>£{doc.total?.toFixed(2) || '0.00'}</Text>
+                <Text style={[styles.totalValue, tabular, {color: isDark ? theme.text.title : DS.textPrimary}]}>{fmtCurrency(doc.total)}</Text>
               </View>
             </View>
           </View>
@@ -847,21 +923,15 @@ export default function DocumentDetailScreen() {
           <View style={styles.section}>
             <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Update Status</Text>
             <View style={styles.statusGrid}>
-              {statuses.map((s) => {
-                const sc = STATUS_COLORS[s] || STATUS_COLORS.Draft;
-                const isActive = doc.status === s;
-                return (
-                  <TouchableOpacity
-                    key={s}
-                    style={[styles.statusChip, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}, isActive && {backgroundColor: sc.bg, borderColor: sc.color, borderWidth: 2}]}
-                    onPress={() => updateStatus(s)}
-                    disabled={isBusy}
-                  >
-                    {isActive && <Ionicons name="checkmark-circle" size={14} color={sc.color} />}
-                    <Text style={[styles.statusChipText, isDark && {color: theme.text.body}, isActive && {color: sc.color, fontWeight: '700'}]}>{s}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+              {statuses.map((s) => (
+                <StatusPill
+                  key={s}
+                  label={s}
+                  status={s}
+                  selected={doc.status === s}
+                  onPress={isBusy ? undefined : () => updateStatus(s)}
+                />
+              ))}
             </View>
           </View>
 
@@ -971,7 +1041,71 @@ export default function DocumentDetailScreen() {
             )}
           </TouchableOpacity>
         </View>
+
+        {isOverdue ? (
+          <TouchableOpacity
+            style={[styles.overdueBtn]}
+            onPress={openOverdueModal}
+            disabled={isBusy || sendingOverdue}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="alarm-outline" size={18} color="#fff" />
+            <Text style={styles.overdueBtnText}>Send overdue reminder</Text>
+          </TouchableOpacity>
+        ) : null}
       </Animated.View>
+
+      {/* Overdue reminder preview + send */}
+      <Modal visible={showOverdueModal} transparent animationType="slide" onRequestClose={() => setShowOverdueModal(false)}>
+        <View style={styles.overdueModalBackdrop}>
+          <View style={[styles.overdueModalCard, isDark && {backgroundColor: theme.surface.card}]}>
+            <View style={styles.overdueModalHeader}>
+              <Text style={[styles.overdueModalTitle, isDark && {color: theme.text.title}]}>Overdue reminder</Text>
+              <TouchableOpacity onPress={() => setShowOverdueModal(false)}>
+                <Ionicons name="close" size={22} color={isDark ? theme.text.muted : UI.text.muted} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{maxHeight: 420}} keyboardShouldPersistTaps="handled">
+              <Text style={[styles.overdueFieldLabel, isDark && {color: theme.text.muted}]}>Subject</Text>
+              <TextInput
+                style={[styles.overdueInput, isDark && {color: theme.text.title, borderColor: theme.surface.border, backgroundColor: theme.surface.elevated}]}
+                value={overdueSubject}
+                onChangeText={setOverdueSubject}
+                multiline
+              />
+              <Text style={[styles.overdueFieldLabel, isDark && {color: theme.text.muted}]}>Message preview</Text>
+              <View style={[styles.overduePreviewBox, isDark && {borderColor: theme.surface.border, backgroundColor: theme.surface.elevated}]}>
+                {overduePreview.bodyLines.map((line, i) => (
+                  <Text key={i} style={[styles.overduePreviewText, isDark && {color: theme.text.body}]}>{line}</Text>
+                ))}
+                <Text style={[styles.overduePreviewNote, isDark && {color: theme.text.muted}]}>A PDF copy of the invoice will be attached.</Text>
+              </View>
+              <Text style={[styles.overdueFieldLabel, isDark && {color: theme.text.muted}]}>Recipients</Text>
+              <EmailRecipientsList
+                defaultEmails={overdueRecipients}
+                additionalEmails={[]}
+                onDefaultEmailsChange={setOverdueRecipients}
+                onAdditionalEmailsChange={() => {}}
+              />
+            </ScrollView>
+            <TouchableOpacity
+              style={[styles.overdueSendBtn, sendingOverdue && {opacity: 0.6}]}
+              onPress={handleSendOverdue}
+              disabled={sendingOverdue}
+              activeOpacity={0.85}
+            >
+              {sendingOverdue ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Ionicons name="send" size={18} color="#fff" />
+                  <Text style={styles.overdueSendBtnText}>Send reminder</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Overflow Menu */}
       <Modal visible={showOverflowMenu} transparent animationType="fade" onRequestClose={() => setShowOverflowMenu(false)}>
@@ -1009,7 +1143,7 @@ export default function DocumentDetailScreen() {
 
               <Text style={[styles.modalLabel, isDark && {color: theme.text.body}]}>Subject</Text>
               <TextInput
-                style={[styles.modalInput, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}, {marginBottom: 16}]}
+                style={[styles.modalInput, {backgroundColor: isDark ? theme.surface.elevated : DS.secondaryFillLight, borderColor: isDark ? theme.surface.border : DS.border, color: isDark ? theme.text.title : DS.textPrimary}, {marginBottom: 16}]}
                 value={emailSubject}
                 onChangeText={setEmailSubject}
                 placeholder="Email subject line"
@@ -1026,26 +1160,38 @@ export default function DocumentDetailScreen() {
 
               <View style={styles.modalActions}>
                 <TouchableOpacity
-                  style={[styles.modalCancelBtn, isDark && {backgroundColor: theme.surface.elevated}]}
+                  style={[styles.modalCancelBtn, isDark && {backgroundColor: theme.surface.elevated}, sendingEmail && {opacity: 0.4}]}
                   onPress={() => setShowEmailModal(false)}
                   disabled={sendingEmail}
                 >
                   <Text style={[styles.modalCancelText, isDark && {color: theme.text.body}]}>Cancel</Text>
                 </TouchableOpacity>
 
+                {/* Fixed-width primary: keeps its label + shows a spinner while
+                    sending (never spinner-only). Plain touchable — GestureDetector
+                    does not work reliably inside a RN Modal. */}
                 <TouchableOpacity
-                  style={styles.modalSendBtn}
-                  onPress={handleSendEmail}
+                  style={[styles.modalSendBtn, {minWidth: 128, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8}, sendingEmail && {opacity: 0.85}]}
+                  onPress={() => { hapticLight(); handleSendEmail(); }}
                   disabled={sendingEmail}
+                  activeOpacity={0.85}
                 >
-                  {sendingEmail ? (
-                    <ActivityIndicator color={UI.text.white} size="small" />
-                  ) : (
-                    <Text style={styles.modalSendText}>Send</Text>
-                  )}
+                  <Text style={styles.modalSendText}>{sendingEmail ? 'Sending…' : 'Send'}</Text>
+                  {sendingEmail ? <ActivityIndicator color={UI.text.white} size="small" /> : null}
                 </TouchableOpacity>
               </View>
             </View>
+
+            {/* 400ms success checkmark, then dismiss into the updated tracker. */}
+            <SuccessCheck
+              visible={emailSuccess}
+              onDone={() => {
+                setEmailSuccess(false);
+                setShowEmailModal(false);
+                fetchEmailStatus();
+                setConfetti((n) => n + 1);
+              }}
+            />
           </KeyboardAvoidingView>
         </View>
       </Modal>
@@ -1123,7 +1269,7 @@ function EmailTracker({events, isDark, theme}: {events: EmailEventRow[]; isDark:
 
   const dim = isDark ? theme.text.muted : '#94A3B8';
   const line = isDark ? theme.surface.border : '#E2E8F0';
-  const lineOn = '#16a34a';
+  const lineOn = '#059669';
 
   return (
     <View style={{marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated}}>
@@ -1140,9 +1286,9 @@ function EmailTracker({events, isDark, theme}: {events: EmailEventRow[]; isDark:
         // Success path is a single colour (green) end-to-end; only genuine
         // failures (bounce/spam) break to red.
         const middleLabel = bounced ? 'Bounced' : complained ? 'Spam' : 'Delivered';
-        const middleColor = bounced || complained ? '#dc2626' : (delivered ? '#16a34a' : dim);
-        const sentColor = '#16a34a';
-        const openedColor = opened ? '#16a34a' : dim;
+        const middleColor = bounced || complained ? '#DC2626' : (delivered ? '#059669' : dim);
+        const sentColor = '#059669';
+        const openedColor = opened ? '#059669' : dim;
 
         const sentLineActive = delivered || bounced || complained;
         const middleLineActive = opened;

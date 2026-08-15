@@ -26,11 +26,13 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   buildCustomerInsert,
   buildCustomerSnapshot,
+  buildJobAddressPayload,
   CustomerFormData,
   CustomerSelector,
   EMPTY_CUSTOMER_FORM,
   getJobAddress,
   prefillFromJob,
+  resolveSameAsBilling,
 } from '../../components/CustomerSelector';
 import {upsertSiteAddress} from '../../components/forms';
 import {GlassIconButton} from '../../components/GlassIconButton';
@@ -50,6 +52,8 @@ import {
 } from '../../src/services/DocumentGenerator';
 import {createQuoteResponseToken, sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/email';
 import {getNextQuoteReference} from '../../src/services/formDocumentService';
+import ConfettiBurst from '../../components/ConfettiBurst';
+import {DS, secondaryColors, tabular} from '../../constants/designSystem';
 
 // ─── Design tokens ──────────────────────────────────────────────────
 const GLASS_BG =
@@ -62,6 +66,7 @@ const fmtCurrency = (n: number) =>
 export default function CreateQuoteScreen() {
   const {theme, isDark} = useAppTheme();
   const st = makeStyles(theme, isDark);
+  const secBtn = secondaryColors(isDark);
   const {id, editId} = useLocalSearchParams<{id?: string; editId?: string}>();
   const {userProfile} = useAuth();
   const {isPro} = useSubscription();
@@ -70,6 +75,7 @@ export default function CreateQuoteScreen() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confetti, setConfetti] = useState(0);
   const [emailing, setEmailing] = useState(false);
 
   // ─── Customer (shared component) ──────────────────────────────
@@ -144,7 +150,7 @@ export default function CreateQuoteScreen() {
             postCode: snap.postal_code || '',
             phone: snap.phone || '',
             email: snap.email || '',
-            sameAsBilling: !(jobAddr?.address_line_1),
+            sameAsBilling: resolveSameAsBilling(jobAddr, snap),
             jobAddressLine1: jobAddr?.address_line_1 || '',
             jobAddressLine2: jobAddr?.address_line_2 || '',
             jobCity: jobAddr?.city || '',
@@ -154,7 +160,7 @@ export default function CreateQuoteScreen() {
             siteContactPhone: '',
             siteContactTitle: '',
           });
-          // Don't lock fields in edit mode — show all fields editable
+          // Don't lock fields in edit mode - show all fields editable
         }
       }
       setLoading(false);
@@ -254,10 +260,6 @@ export default function CreateQuoteScreen() {
       Alert.alert('Error', 'Add at least one item with a description.');
       return false;
     }
-    if (!customerForm.customerName.trim() && !customerForm.customerCompany.trim()) {
-      Alert.alert('Error', 'Either a customer name or company name is required.');
-      return false;
-    }
     return true;
   };
 
@@ -275,6 +277,47 @@ export default function CreateQuoteScreen() {
     const snapshot = buildCustomerSnapshot(customerForm);
     const jobAddr = getJobAddress(customerForm);
     return {snapshot, jobAddr, today};
+  };
+
+  // DocumentData for PDF generation / preview, built from the current (possibly
+  // unsaved) form state. Shared by generate, email, view and preview paths.
+  const buildQuoteDocData = (statusOverride?: string): DocumentData => {
+    const {jobAddr, today} = buildDocData();
+    return {
+      type: 'quote',
+      number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
+      reference: quoteNumber || undefined,
+      date: today,
+      expiryDate: expiryDate || today,
+      status: statusOverride ?? (editingDocId ? (originalStatus || 'Sent') : 'Sent'),
+      customerName: customerForm.customerName,
+      customerCompany: customerForm.customerCompany || undefined,
+      customerAddress1: customerForm.addressLine1,
+      customerAddress2: customerForm.addressLine2 || undefined,
+      customerCity: customerForm.city,
+      customerPostcode: customerForm.postCode,
+      customerEmail: customerForm.email || undefined,
+      customerPhone: customerForm.phone || undefined,
+      jobAddress1: jobAddr.jobAddress1,
+      jobAddress2: jobAddr.jobAddress2 || undefined,
+      jobCity: jobAddr.jobCity,
+      jobPostcode: jobAddr.jobPostcode,
+      items,
+      discountPercent: parseFloat(discountPercent) || 0,
+      partialPayment: 0,
+      notes: notes || undefined,
+    };
+  };
+
+  // ─── Preview PDF (no save, no reference burn) ─────────────────
+  const handlePreviewPdf = async () => {
+    if (!userProfile?.company_id) return;
+    if (!validate()) return;
+    try {
+      await generateDocument(buildQuoteDocData(), userProfile.company_id, 'preview');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to generate preview.');
+    }
   };
 
   // ─── Save (shared for draft & generate) ──────────────────────
@@ -324,12 +367,7 @@ export default function CreateQuoteScreen() {
         customer_id: finalCustomerId,
         customer_snapshot: snapshot,
         job_id: jobId || null,
-        job_address: {
-          address_line_1: jobAddr.jobAddress1,
-          address_line_2: jobAddr.jobAddress2 || null,
-          city: jobAddr.jobCity,
-          postcode: jobAddr.jobPostcode,
-        },
+        job_address: buildJobAddressPayload(customerForm),
         items,
         subtotal,
         discount_percent: parseFloat(discountPercent) || 0,
@@ -337,13 +375,18 @@ export default function CreateQuoteScreen() {
         notes: notes || null,
       };
 
-      let resultDocId: string | null = editingDocId;
+      // editingDocId comes from route params (existing doc being edited).
+      // savedDocId is set after the FIRST save in this session for a brand-new
+      // quote - without falling back to it, every subsequent save on the same
+      // screen would re-insert a duplicate document row.
+      const existingDocId = editingDocId ?? savedDocId;
+      let resultDocId: string | null = existingDocId;
 
-      if (editingDocId) {
+      if (existingDocId) {
         const {error} = await supabase
           .from('documents')
           .update(docPayload)
-          .eq('id', editingDocId);
+          .eq('id', existingDocId);
         if (error) throw error;
       } else {
         const {data: insertedDoc, error} = await supabase.from('documents').insert({
@@ -397,32 +440,7 @@ export default function CreateQuoteScreen() {
 
     try {
       if (!userProfile?.company_id) return;
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'quote',
-        number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
-        reference: quoteNumber || undefined,
-        date: today,
-        expiryDate: expiryDate || today,
-        status: editingDocId ? (originalStatus || 'Sent') : 'Sent',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-      };
-      await generateDocument(docData, userProfile.company_id);
+      await generateDocument(buildQuoteDocData(), userProfile.company_id);
     } catch {
       // PDF generation is optional - save already succeeded
     }
@@ -453,30 +471,7 @@ export default function CreateQuoteScreen() {
 
       // Build PDF data
       const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'quote',
-        number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
-        reference: quoteNumber || undefined,
-        date: today,
-        expiryDate: expiryDate || today,
-        status: 'Sent',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-      };
+      const docData = buildQuoteDocData('Sent');
 
       const pdfBase64 = await generateDocumentBase64(docData, userProfile.company_id);
 
@@ -486,7 +481,7 @@ export default function CreateQuoteScreen() {
         try {
           quoteResponseUrl = await createQuoteResponseToken(docId);
         } catch {
-          // Non-critical — email will still send without accept/decline buttons
+          // Non-critical - email will still send without accept/decline buttons
         }
       }
 
@@ -504,9 +499,21 @@ export default function CreateQuoteScreen() {
         quoteResponseUrl,
       });
 
-      Alert.alert('Sent', `Quote emailed to ${recipients.join(', ')}.`, [
-        {text: 'OK', onPress: () => router.back()},
-      ]);
+      // Subtle celebration on send, then confirm once it's had a moment to play.
+      setConfetti((n) => n + 1);
+      setTimeout(() => {
+        Alert.alert('Sent', `Quote emailed to ${recipients.join(', ')}.`, [
+          {
+            text: 'OK',
+            // Open the saved quote so the live delivery tracker (Sent · Delivered ·
+            // Opened) is visible — same view you get when sending from document details.
+            onPress: () =>
+              docId
+                ? router.replace({pathname: '/(app)/(tabs)/documents/[id]', params: {id: docId}} as any)
+                : router.back(),
+          },
+        ]);
+      }, 850);
     } catch (e: any) {
       if (e.message && !e.message.includes('save')) {
         Alert.alert('Email Failed', e.message || 'Quote saved but email could not be sent.');
@@ -521,31 +528,7 @@ export default function CreateQuoteScreen() {
     if (!userProfile?.company_id) return;
     setViewingPdf(true);
     try {
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'quote',
-        number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
-        reference: quoteNumber || undefined,
-        date: today,
-        expiryDate: expiryDate || today,
-        status: originalStatus || 'Draft',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-      };
+      const docData = buildQuoteDocData(originalStatus || 'Draft');
       const pdfUrl = await generateDocumentUrl(docData, userProfile.company_id);
       await WebBrowser.openBrowserAsync(pdfUrl);
     } catch (e: any) {
@@ -560,31 +543,7 @@ export default function CreateQuoteScreen() {
     if (!userProfile?.company_id) return;
     setViewingPdf(true);
     try {
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'quote',
-        number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
-        reference: quoteNumber || undefined,
-        date: today,
-        expiryDate: expiryDate || today,
-        status: originalStatus || 'Draft',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-      };
+      const docData = buildQuoteDocData(originalStatus || 'Draft');
       await generateDocument(docData, userProfile.company_id, 'share');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to share PDF.');
@@ -839,12 +798,6 @@ export default function CreateQuoteScreen() {
             entering={FadeInDown.delay(250).duration(350).springify()}
             style={st.totalsCard}
           >
-            <LinearGradient
-              colors={UI.gradients.primary}
-              start={{x: 0, y: 0}}
-              end={{x: 0, y: 1}}
-              style={st.totalsAccent}
-            />
             <View style={st.totalsBody}>
               <View style={st.totalRow}>
                 <Text style={st.totalLabel}>Subtotal</Text>
@@ -863,7 +816,7 @@ export default function CreateQuoteScreen() {
               <View style={st.totalDivider} />
               <View style={st.totalRow}>
                 <Text style={st.grandTotalLabel}>Total Estimate</Text>
-                <Text style={st.grandTotalValue}>{fmtCurrency(total)}</Text>
+                <Text style={[st.grandTotalValue, tabular]}>{fmtCurrency(total)}</Text>
               </View>
             </View>
           </Animated.View>
@@ -894,115 +847,7 @@ export default function CreateQuoteScreen() {
             />
           </Animated.View>
 
-          {/* ─── Action Buttons ─── */}
-          <Animated.View
-            entering={FadeInUp.delay(350).duration(400).springify()}
-            style={st.actions}
-          >
-            <TouchableOpacity
-              style={st.draftBtn}
-              onPress={handleSaveDraft}
-              disabled={saving || generating}
-              activeOpacity={0.7}
-            >
-              {saving ? (
-                <ActivityIndicator color={UI.text.muted} />
-              ) : (
-                <>
-                  <Ionicons name="document-outline" size={18} color={UI.text.muted} />
-                  <Text style={st.draftBtnText}>{editingDocId ? 'Save Changes' : 'Save as Draft'}</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSaveAndEmail}
-              disabled={emailing || generating || saving}
-              style={st.generateWrap}
-            >
-              <LinearGradient
-                colors={[UI.brand.primary, '#6366f1']}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 0}}
-                style={st.generateBtn}
-              >
-                {emailing ? (
-                  <ActivityIndicator color={UI.text.white} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="mail-outline"
-                      size={20}
-                      color={UI.text.white}
-                    />
-                    <Text style={st.generateBtnText}>
-                      Save & Send Email
-                    </Text>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={handleSaveAndGenerate}
-              disabled={generating || saving || emailing}
-              style={st.generateWrap}
-            >
-              <LinearGradient
-                colors={UI.gradients.primary}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 0}}
-                style={st.generateBtn}
-              >
-                {generating ? (
-                  <ActivityIndicator color={UI.text.white} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="download-outline"
-                      size={20}
-                      color={UI.text.white}
-                    />
-                    <Text style={st.generateBtnText}>
-                      {editingDocId ? 'Save & View PDF' : 'Save & Generate PDF'}
-                    </Text>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            {(editingDocId || savedDocId) && (
-              <>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={handleViewPdf}
-                  disabled={viewingPdf}
-                  style={[st.draftBtn, {borderColor: UI.brand.primary, borderWidth: 1.5}]}
-                >
-                  {viewingPdf ? (
-                    <ActivityIndicator color={UI.brand.primary} />
-                  ) : (
-                    <>
-                      <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-                      <Text style={[st.draftBtnText, {color: UI.brand.primary}]}>View Quote PDF</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={handleSharePdf}
-                  disabled={viewingPdf}
-                  style={[st.draftBtn, {borderColor: '#059669', borderWidth: 1.5}]}
-                >
-                  <Ionicons name="share-outline" size={18} color="#059669" />
-                  <Text style={[st.draftBtnText, {color: '#059669'}]}>Share</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </Animated.View>
+          {/* Actions now live in the sticky bottom bar (below the ScrollView). */}
 
           {/* ─── Terms (at the bottom) ─── */}
           <Animated.View
@@ -1013,10 +858,10 @@ export default function CreateQuoteScreen() {
               <View
                 style={[
                   st.cardIconWrap,
-                  {backgroundColor: 'rgba(16,185,129,0.1)'},
+                  {backgroundColor: 'rgba(148,163,184,0.15)'},
                 ]}
               >
-                <Ionicons name="shield-checkmark" size={16} color={UI.status.complete} />
+                <Ionicons name="shield-checkmark" size={16} color={DS.iconNeutral} />
               </View>
               <Text style={st.cardTitle}>Terms & Conditions</Text>
             </View>
@@ -1030,7 +875,73 @@ export default function CreateQuoteScreen() {
             />
           </Animated.View>
         </ScrollView>
+
+        {/* ─── Sticky action bar: pinned total + primary, always visible ─── */}
+        <View
+          style={[
+            st.stickyBar,
+            {
+              paddingBottom: (insets.bottom || 12) + 4,
+              backgroundColor: isDark ? theme.surface.card : '#fff',
+              borderTopColor: isDark ? theme.surface.border : UI.surface.divider,
+            },
+          ]}
+        >
+          <View style={st.stickyTopRow}>
+            <View>
+              <Text style={st.stickyTotalLabel}>Total</Text>
+              <Text style={[st.stickyTotalValue, tabular]}>{fmtCurrency(total)}</Text>
+            </View>
+            <TouchableOpacity
+              style={st.stickyPrimary}
+              onPress={handleSaveAndEmail}
+              disabled={emailing || generating || saving}
+              activeOpacity={0.85}
+            >
+              {emailing ? (
+                <ActivityIndicator color={DS.accentText} />
+              ) : (
+                <>
+                  <Ionicons name="mail-outline" size={20} color={DS.accentText} />
+                  <Text style={st.stickyPrimaryText}>Save & Send</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={st.stickySecondaryRow}>
+            <TouchableOpacity style={[st.stickySecondary, {backgroundColor: secBtn.bg}]} onPress={handlePreviewPdf} disabled={saving || generating || emailing} activeOpacity={0.85}>
+              <Ionicons name="eye-outline" size={16} color={secBtn.text} />
+              <Text style={[st.stickySecondaryText, {color: secBtn.text}]}>Preview</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[st.stickySecondary, {backgroundColor: secBtn.bg}]} onPress={handleSaveDraft} disabled={saving || generating || emailing} activeOpacity={0.85}>
+              {saving ? (
+                <ActivityIndicator color={secBtn.text} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="document-outline" size={16} color={secBtn.text} />
+                  <Text style={[st.stickySecondaryText, {color: secBtn.text}]}>{editingDocId ? 'Save Changes' : 'Save'}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={[st.stickySecondary, {backgroundColor: secBtn.bg}]} onPress={handleSaveAndGenerate} disabled={generating || saving || emailing} activeOpacity={0.85}>
+              {generating ? (
+                <ActivityIndicator color={secBtn.text} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="document-text-outline" size={16} color={secBtn.text} />
+                  <Text style={[st.stickySecondaryText, {color: secBtn.text}]}>PDF</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={[st.stickySecondary, {backgroundColor: secBtn.bg}]} onPress={handleSharePdf} disabled={viewingPdf} activeOpacity={0.85}>
+              <Ionicons name="share-outline" size={16} color={secBtn.text} />
+              <Text style={[st.stickySecondaryText, {color: secBtn.text}]}>Share</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </LinearGradient>
+      <ConfettiBurst trigger={confetti} />
     </KeyboardAvoidingView>
   );
 }
@@ -1254,7 +1165,7 @@ const makeStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     marginVertical: 8,
   },
   grandTotalLabel: {fontSize: 18, fontWeight: '800', color: theme.text.title},
-  grandTotalValue: {fontSize: 22, fontWeight: '800', color: UI.brand.primary},
+  grandTotalValue: {fontSize: 22, fontWeight: '800', color: isDark ? theme.text.title : DS.textPrimary},
 
   // Actions
   actions: {marginTop: 8, gap: 10},
@@ -1279,4 +1190,43 @@ const makeStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     padding: 16,
   },
   generateBtnText: {color: UI.text.white, fontWeight: '700', fontSize: 16},
+
+  // Sticky action bar (pinned total + 3-tier buttons)
+  stickyBar: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    gap: 10,
+  },
+  stickyTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stickyTotalLabel: {fontSize: 11, fontWeight: '800', color: theme.text.muted, textTransform: 'uppercase', letterSpacing: 0.5},
+  stickyTotalValue: {fontSize: 22, fontWeight: '800', color: isDark ? theme.text.title : DS.textPrimary, marginTop: 2},
+  stickyPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    borderRadius: DS.radius,
+    backgroundColor: DS.accent,
+    maxWidth: '62%',
+  },
+  stickyPrimaryText: {color: DS.accentText, fontWeight: '800', fontSize: 16},
+  stickySecondaryRow: {flexDirection: 'row', gap: 8},
+  stickySecondary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: DS.radius,
+  },
+  stickySecondaryText: {fontWeight: '700', fontSize: 14},
 });

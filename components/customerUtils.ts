@@ -71,7 +71,7 @@ export function buildCustomerSnapshot(form: CustomerFormData) {
     .join(', ');
 
   return {
-    name: form.customerName.trim(),
+    name: form.customerName.trim() || form.customerCompany.trim(),
     company_name: form.customerCompany.trim(),
     address_line_1: activeAddressLine1.trim(),
     address_line_2: activeAddressLine2.trim(),
@@ -123,6 +123,11 @@ export function getJobAddress(form: CustomerFormData) {
     jobPostcode: form.jobPostCode,
   };
 }
+
+// Job-address persistence helpers live in the dependency-free customerAddress
+// module (so they stay unit-testable); re-exported here as part of the customer
+// API surface.
+export {buildJobAddressPayload, resolveSameAsBilling} from './customerAddress';
 
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};

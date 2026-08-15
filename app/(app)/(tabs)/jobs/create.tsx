@@ -126,19 +126,6 @@ export default function CreateJobScreen() {
       return;
     }
 
-    // Validate customer
-    if (!customerForm.customerId) {
-      // New customer mode
-      if (!customerForm.customerName.trim()) {
-        Alert.alert('Missing Field', 'Customer Name is required.');
-        return;
-      }
-      if (!isQuickEntry && (!customerForm.addressLine1.trim() || !customerForm.postCode.trim())) {
-        Alert.alert('Missing Field', 'Address Line 1 and Post Code are required in Full Mode.');
-        return;
-      }
-    }
-
     setLoading(true);
 
     try {
@@ -149,7 +136,7 @@ export default function CreateJobScreen() {
         .single();
 
       const currentCount = companyData?.settings?.nextJobNumber || 1;
-      const reference = `TF-${new Date().getFullYear()}-${String(currentCount).padStart(4, '0')}`;
+      const reference = `JR-${String(currentCount).padStart(4, '0')}`;
 
       let customerId = customerForm.customerId || '';
       let finalSnapshot: any;
@@ -229,6 +216,11 @@ export default function CreateJobScreen() {
         customerForm.addressLine1?.trim() || undefined,
       );
 
+      // Best-effort push: notify assigned worker(s) + company admins of the new job.
+      void supabase.functions
+        .invoke('notify-new-job', {body: {jobId: newJob.id}})
+        .catch(() => { /* non-critical */ });
+
       await supabase
         .from('companies')
         .update({
@@ -278,7 +270,7 @@ export default function CreateJobScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Job Details — title first so user can type immediately */}
+        {/* Job Details - title first so user can type immediately */}
         <View style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderWidth: 1, borderColor: theme.glass.border}]}>
           <Text style={[styles.label, isDark && {color: theme.text.muted}]}>{isQuoteMode ? 'Quote Title *' : 'Job Title *'}</Text>
           <TextInput

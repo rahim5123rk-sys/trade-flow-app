@@ -17,7 +17,7 @@ import {useOfflineMode} from '../../../../src/context/OfflineContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {CommissioningPdfData} from '../../../../src/services/commissioningPdfGenerator';
 import {sanitizeRecipients} from '../../../../src/services/email';
-import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference} from '../../../../src/services/formDocumentService';
+import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference, previewFormDocument} from '../../../../src/services/formDocumentService';
 import {formatGBDate, parseGBDate} from '../../../../src/utils/dates';
 
 const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 68;
@@ -49,7 +49,7 @@ export default function CommissioningReviewSignScreen() {
     resetCommissioning,
     editingDocumentId,
   } = useCommissioning();
-  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view'>(null);
+  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view' | 'preview'>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showNextDatePicker, setShowNextDatePicker] = useState(false);
   const [showSigPad, setShowSigPad] = useState(false);
@@ -90,6 +90,32 @@ export default function CommissioningReviewSignScreen() {
   };
 
   const customerSnapshot = buildCustomerSnapshot(customerForm);
+
+  // Pre-save preview: render from current form state, no document, no reference.
+  const handlePreview = async () => {
+    if (!userProfile?.company_id) {
+      Alert.alert('Error', 'Company profile not found.');
+      return;
+    }
+    if (!canSubmit) {
+      Alert.alert('Missing Details', 'Complete the appliance details before previewing.');
+      return;
+    }
+    setProcessingAction('preview');
+    try {
+      await previewFormDocument({
+        config: {kind: 'commissioning', documentType: 'commissioning', label: 'Commissioning Certificate'},
+        companyId: userProfile.company_id,
+        userId: userProfile.id,
+        certRef,
+        pdfData,
+      });
+    } catch (error: any) {
+      Alert.alert('Error', error?.message || 'Failed to generate preview.');
+    } finally {
+      setProcessingAction(null);
+    }
+  };
 
   const handleComplete = async (action: 'save' | 'email' | 'view') => {
     if (!userProfile?.company_id) {
@@ -270,13 +296,13 @@ export default function CommissioningReviewSignScreen() {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={[styles.viewBtn, !!processingAction && {opacity: 0.6}]} activeOpacity={0.85} onPress={() => handleComplete('view')} disabled={!!processingAction}>
-            {processingAction === 'view' ? (
+          <TouchableOpacity style={[styles.viewBtn, !!processingAction && {opacity: 0.6}]} activeOpacity={0.85} onPress={handlePreview} disabled={!!processingAction}>
+            {processingAction === 'preview' ? (
               <ActivityIndicator color={UI.brand.primary} size="small" />
             ) : (
               <>
-                <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-                <Text style={styles.viewBtnText}>View Certificate</Text>
+                <Ionicons name="eye-outline" size={18} color={UI.brand.primary} />
+                <Text style={styles.viewBtnText}>Preview PDF (before saving)</Text>
               </>
             )}
           </TouchableOpacity>

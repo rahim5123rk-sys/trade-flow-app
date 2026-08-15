@@ -4,6 +4,7 @@ import { supabase } from '../src/config/supabase';
 import { useAuth } from '../src/context/AuthContext';
 import { Customer } from '../src/types';
 import { withQueryTimeout } from '../src/utils/withTimeout';
+import { sanitizeSearchTerm } from '../src/utils/search';
 
 // ─── Fetch & Filter Hook ────────────────────────────────────────────
 
@@ -37,8 +38,13 @@ export function useCustomers() {
       }
 
       if (searchTerm && searchTerm.trim()) {
-        const term = searchTerm.trim();
-        query = query.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
+        const term = sanitizeSearchTerm(searchTerm);
+        if (term) {
+          query = query.or(
+            `name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%,` +
+            `address.ilike.%${term}%,address_line_1.ilike.%${term}%,city.ilike.%${term}%,postal_code.ilike.%${term}%`,
+          );
+        }
       }
 
       const result = await withQueryTimeout(query, 10000);
@@ -74,7 +80,7 @@ export function useCustomers() {
     fetchPage(cursorRef.current, search.trim() || undefined, true);
   }, [hasMore, loadingMore, loading, fetchPage, search]);
 
-  // Initial fetch — fires when session AND profile are ready, skips + stops loading if not
+  // Initial fetch - fires when session AND profile are ready, skips + stops loading if not
   useEffect(() => {
     if (!session || !userProfile?.company_id) {
       setLoading(false);

@@ -258,7 +258,7 @@ function buildDocumentHtml(data: DocumentData, company: CompanyInfo): string {
       ${data.customerEmail ? `<div class="addr-text">${esc(data.customerEmail)}</div>` : ''}
     </div>
     <div class="addr-box text-right">
-      <div class="addr-header" style="border-color:transparent;">Job / Site Address</div>
+      <div class="addr-header" style="border-color:transparent;">SiteAddress / Tenant</div>
       <div class="addr-text">${esc(data.jobAddress1)}</div>
       ${data.jobAddress2 ? `<div class="addr-text">${esc(data.jobAddress2)}</div>` : ''}
       <div class="addr-text">${esc(data.jobCity)}</div>
@@ -306,7 +306,7 @@ function buildDocumentHtml(data: DocumentData, company: CompanyInfo): string {
 
 // ─── Public API ──────────────────────────────────────────────────
 
-export async function generateDocument(data: DocumentData, companyId: string, mode: 'share' | 'save' = 'share'): Promise<void> {
+export async function generateDocument(data: DocumentData, companyId: string, mode: 'share' | 'save' | 'preview' = 'share'): Promise<void> {
   const company = await getCompanyInfo(companyId);
   const html = buildDocumentHtml(data, company);
   const ref = data.reference || String(data.number).padStart(4, '0');
@@ -314,9 +314,10 @@ export async function generateDocument(data: DocumentData, companyId: string, mo
   const title = `${typeLabel.toUpperCase()} #${ref}`;
   const fileName = `${typeLabel}-${ref}.pdf`;
 
-  if (mode === 'save') {
-    const { uri } = await Print.printToFileAsync({ html, base64: false });
-    await Print.printAsync({ uri });
+  // 'preview' / 'save' both open a local, on-device render (native print
+  // preview) with no upload — used to eyeball the document before saving.
+  if (mode === 'save' || mode === 'preview') {
+    await Print.printAsync({ html });
     return;
   }
 

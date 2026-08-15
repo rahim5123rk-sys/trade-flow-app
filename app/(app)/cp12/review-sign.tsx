@@ -129,7 +129,7 @@ export default function ReviewSign() {
   } = useCP12();
 
   // Loading state for PDF generation
-  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view'>(null);
+  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view' | 'preview'>(null);
 
   // Date picker state
   const [showInspDate, setShowInspDate] = useState(false);
@@ -196,7 +196,10 @@ export default function ReviewSign() {
     return data;
   };
 
-  const createCp12Document = async (cp12Reference: string) => {
+  // Assemble the locked payload + customer snapshot from current form state,
+  // WITHOUT persisting anything. Shared by save/email/view and the pre-save
+  // preview (which must not write a document or burn a reference).
+  const buildCp12Payload = async (cp12Reference: string) => {
     if (!userProfile?.company_id) {
       throw new Error('Company profile not found. Please check your settings.');
     }
@@ -229,7 +232,7 @@ export default function ReviewSign() {
     );
 
     const customerSnapshot = {
-      name: landlordForm.customerName || tenantName || 'Gas Safety Customer',
+      name: landlordForm.customerName || tenantName || '',
       company_name: landlordForm.customerCompany || null,
       address_line_1: landlordForm.addressLine1 || null,
       address_line_2: landlordForm.addressLine2 || null,
@@ -241,6 +244,16 @@ export default function ReviewSign() {
         .filter(Boolean)
         .join(', '),
     };
+
+    return {lockedPayload, customerSnapshot};
+  };
+
+  const createCp12Document = async (cp12Reference: string) => {
+    if (!userProfile?.company_id) {
+      throw new Error('Company profile not found. Please check your settings.');
+    }
+
+    const {lockedPayload, customerSnapshot} = await buildCp12Payload(cp12Reference);
 
     // ── EDIT MODE: Update existing document ──
     if (editingDocumentId) {
@@ -328,6 +341,25 @@ export default function ReviewSign() {
   };
 
   // ── complete ──
+  // Pre-save preview: render the certificate PDF from current form state
+  // without creating a document or reserving a certificate reference.
+  const handlePreview = async () => {
+    if (!userProfile?.company_id) {
+      Alert.alert('Error', 'Company profile not found. Please check your settings.');
+      return;
+    }
+    setProcessingAction('preview');
+    try {
+      const previewRef = certRef || 'PREVIEW';
+      const {lockedPayload} = await buildCp12Payload(previewRef);
+      await generateCP12PdfFromPayload(lockedPayload, 'view', userProfile.company_id, previewRef);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to generate preview.');
+    } finally {
+      setProcessingAction(null);
+    }
+  };
+
   const handleComplete = async (action: 'save' | 'email' | 'view') => {
     if (!userProfile?.company_id) {
       Alert.alert('Error', 'Company profile not found. Please check your settings.');
@@ -371,7 +403,7 @@ export default function ReviewSign() {
               .from('customers')
               .insert({
                 company_id: userProfile.company_id,
-                name: landlordForm.customerName || 'Customer',
+                name: landlordForm.customerName || '',
                 company_name: landlordForm.customerCompany || null,
                 address_line_1: landlordForm.addressLine1 || null,
                 address_line_2: landlordForm.addressLine2 || null,
@@ -385,7 +417,7 @@ export default function ReviewSign() {
             if (inserted?.id && documentId) {
               await supabase.from('documents').update({customer_id: inserted.id}).eq('id', documentId);
             }
-          } catch { /* silently fail — customer snapshot already saved */}
+          } catch { /* silently fail - customer snapshot already saved */}
         })();
       }
 
@@ -679,6 +711,22 @@ export default function ReviewSign() {
         <TouchableOpacity
           style={[s.viewCertificateBtn, !!processingAction && {opacity: 0.6}]}
           activeOpacity={0.85}
+          onPress={handlePreview}
+          disabled={!!processingAction}
+        >
+          {processingAction === 'preview' ? (
+            <ActivityIndicator color={UI.brand.primary} size="small" />
+          ) : (
+            <>
+              <Ionicons name="eye-outline" size={18} color={UI.brand.primary} />
+              <Text style={s.viewCertificateText}>Preview PDF (before saving)</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[s.viewCertificateBtn, !!processingAction && {opacity: 0.6}]}
+          activeOpacity={0.85}
           onPress={() => handleComplete('view')}
           disabled={!!processingAction}
         >
@@ -687,7 +735,7 @@ export default function ReviewSign() {
           ) : (
             <>
               <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-              <Text style={s.viewCertificateText}>View Certificate</Text>
+              <Text style={s.viewCertificateText}>Save &amp; View Certificate</Text>
             </>
           )}
         </TouchableOpacity>

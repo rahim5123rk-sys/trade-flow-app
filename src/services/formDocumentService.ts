@@ -9,12 +9,13 @@
 
 import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '../config/supabase';
+import {consumePendingJobDocumentLink, setPendingJobDocumentLink} from './jobDocumentLink';
 import { sanitizeRecipients, sendCp12CertificateEmail } from './email';
 import {
     generateRegisteredPdf,
     generateRegisteredPdfBase64,
     generateRegisteredPdfUrl,
-} from './pdf/registry';
+} from './pdf';
 import type { BaseLockedPayload } from './pdf/shared';
 import { getCompanyAndEngineer } from './pdf/shared';
 
@@ -81,6 +82,7 @@ export interface SaveDocumentParams {
   pdfData: any;
   customerSnapshot: CustomerSnapshot;
   customerId?: string | null;
+  jobId?: string | null;
   editingDocumentId?: string | null;
   /** Optional expiry/next-due date to store on the document row */
   expiryDate?: string | null;
@@ -123,6 +125,7 @@ export async function saveFormDocument(
     pdfData,
     customerSnapshot,
     customerId,
+    jobId,
     editingDocumentId,
     expiryDate,
   } = params;
@@ -136,6 +139,7 @@ export async function saveFormDocument(
       .update({
         reference: certRef,
         expiry_date: expiryDate || null,
+        ...(jobId !== undefined ? {job_id: jobId || null} : {}),
         customer_id: customerId || null,
         customer_snapshot: customerSnapshot,
         payment_info: JSON.stringify(lockedPayload),
@@ -157,6 +161,7 @@ export async function saveFormDocument(
     date: new Date().toISOString(),
     expiry_date: expiryDate || null,
     status: 'Sent' as const,
+    job_id: jobId || null,
     customer_id: customerId || null,
     customer_snapshot: customerSnapshot,
     items: [],
@@ -224,6 +229,7 @@ export interface CompleteFormParams {
   pdfData: any;
   customerSnapshot: CustomerSnapshot;
   customerId?: string | null;
+  jobId?: string | null;
   editingDocumentId?: string | null;
   expiryDate?: string | null;
 
@@ -265,23 +271,38 @@ export async function completeFormAction(
 
   // Resolve cert reference
   let certRef = params.certRef;
+  const pendingJobLink = !editingDocumentId && !params.jobId
+    ? await consumePendingJobDocumentLink()
+    : null;
+  const jobId = params.jobId ?? pendingJobLink?.jobId ?? null;
+
   if (!editingDocumentId || !certRef) {
     certRef = await getNextCertReference(true, companyId);
     setCertRef?.(certRef);
   }
 
-  // Save document
-  const { lockedPayload, documentId } = await saveFormDocument({
-    config,
-    companyId,
-    userId,
-    certRef,
-    pdfData: params.pdfData,
-    customerSnapshot: params.customerSnapshot,
-    customerId: params.customerId,
-    editingDocumentId,
-    expiryDate,
-  });
+  let lockedPayload;
+  let documentId;
+
+  try {
+    ({ lockedPayload, documentId } = await saveFormDocument({
+      config,
+      companyId,
+      userId,
+      certRef,
+      pdfData: params.pdfData,
+      customerSnapshot: params.customerSnapshot,
+      customerId: params.customerId,
+      jobId,
+      editingDocumentId,
+      expiryDate,
+    }));
+  } catch (error) {
+    if (pendingJobLink?.jobId) {
+      await setPendingJobDocumentLink(pendingJobLink.jobId);
+    }
+    throw error;
+  }
 
   if (!documentId) throw new Error(`Failed to create ${config.label} document.`);
 
@@ -321,7 +342,7 @@ export async function completeFormAction(
         if (customerId && documentId) {
           await supabase.from('documents').update({ customer_id: customerId }).eq('id', documentId);
         }
-      } catch { /* silently fail — customer snapshot is already saved */ }
+      } catch { /* silently fail - customer snapshot is already saved */ }
     })();
   }
 
@@ -361,4 +382,30 @@ export async function completeFormAction(
   await generateRegisteredPdf(lockedPayload, 'share', companyId, certRef);
 
   return documentId;
+}
+
+// ─── Pre-save preview ───────────────────────────────────────────
+export interface PreviewFormParams {
+  config: FormDocumentConfig;
+  companyId: string;
+  userId: string;
+  /** Existing reference when editing; a placeholder is used otherwise. */
+  certRef?: string;
+  pdfData: any;
+}
+
+/**
+ * Render a form's PDF from the current (unsaved) form state, WITHOUT creating a
+ * document row or reserving a certificate reference. Opens a local on-device
+ * render (native print preview). Used by the "Preview PDF" button on every form.
+ */
+export async function previewFormDocument(params: PreviewFormParams): Promise<void> {
+  const previewRef = params.certRef || 'PREVIEW';
+  const lockedPayload = await buildLockedPayload(
+    params.config.kind,
+    params.pdfData,
+    params.companyId,
+    params.userId,
+  );
+  await generateRegisteredPdf(lockedPayload, 'view', params.companyId, previewRef);
 }

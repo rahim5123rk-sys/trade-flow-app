@@ -4,11 +4,13 @@ import React, {useEffect, useState} from 'react';
 import {Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Input} from '../../../../components/Input';
+import SerialScanButton from '../../../../components/SerialScanButton';
 import {AutocompleteInput} from '../../../../components/forms/AutocompleteInput';
 import {FgaReadingsGroup} from '../../../../components/forms/FgaReadingsGroup';
 import {FormHeader} from '../../../../components/forms/FormHeader';
 import {FormStepIndicator} from '../../../../components/forms/FormStepIndicator';
 import {ChoiceChips, DropdownField, FormSection, TextAreaField} from '../../../../components/forms/GasFormFields';
+import {TightnessTestStopwatch} from '../../../../components/forms/TightnessTestStopwatch';
 import {Button} from '../../../../components/ui/Button';
 import {useInstallationCert} from '../../../../src/context/InstallationCertContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
@@ -79,7 +81,7 @@ export default function InstallationStepScreen() {
             <DropdownField label="Installation type" value={form.installationType} options={[...INSTALLATION_TYPES]} onChange={(value) => updateField('installationType', value as InstallationType)} />
             <Input label="Location" required value={form.location} onChangeText={(value) => updateField('location', value)} placeholder="Kitchen, loft, utility room" />
             <View style={styles.row}><View style={{flex: 1}}><AutocompleteInput label="Make" value={form.make} onChangeText={(value) => updateField('make', value)} suggestions={getBrandsForCategory(form.category)} placeholder="Manufacturer" /></View><View style={{flex: 1}}><Input label="Model" value={form.model} onChangeText={(value) => updateField('model', value)} /></View></View>
-            <View style={styles.row}><View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} /></View><View style={{flex: 1}}><Input label="GC number" value={form.gcNumber} onChangeText={(value) => updateField('gcNumber', value)} /></View></View>
+            <View style={styles.row}><View style={{flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 6}}><View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} /></View><View style={{paddingBottom: 2}}><SerialScanButton onResult={(v) => updateField('serialNumber', v)} /></View></View><View style={{flex: 1}}><Input label="GC number" value={form.gcNumber} onChangeText={(value) => updateField('gcNumber', value)} /></View></View>
             {form.category === 'Boiler' ? <DropdownField label="Boiler type" value={form.boilerType} options={[...BOILER_TYPES]} onChange={(value) => updateField('boilerType', value as BoilerType)} /> : null}
             <View style={styles.row}><View style={{flex: 1}}><DropdownField label="Fuel type" value={form.fuelType} options={[...FUEL_TYPES]} onChange={(value) => updateField('fuelType', value as FuelType)} /></View><View style={{flex: 1}}><DropdownField label="Flue type" value={form.flueType} options={[...FLUE_TYPES]} onChange={(value) => updateField('flueType', value as FlueType)} /></View></View>
           </FormSection>
@@ -115,6 +117,7 @@ export default function InstallationStepScreen() {
               placeholder="Defects found, work completed, and any engineer notes"
             />
             <ChoiceChips label="Tightness test performed" value={finalInfo.tightnessTestPerformed} options={YES_NO_NA} onChange={(value) => setFinalInfo({...finalInfo, tightnessTestPerformed: value as YesNoNA})} />
+            <TightnessTestStopwatch />
             <ChoiceChips label="Emergency control accessible" value={finalInfo.emergencyControlAccessible} options={YES_NO_NA} onChange={(value) => setFinalInfo({...finalInfo, emergencyControlAccessible: value as YesNoNA})} />
             <ChoiceChips label="Meter installation satisfactory" value={finalInfo.meterInstallationSatisfactory} options={YES_NO_NA} onChange={(value) => setFinalInfo({...finalInfo, meterInstallationSatisfactory: value as YesNoNA})} />
             <Input label="Notification reference" value={finalInfo.notificationReference} onChangeText={(value) => setFinalInfo({...finalInfo, notificationReference: value})} placeholder="Building regs / notification ref" />

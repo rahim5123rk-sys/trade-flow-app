@@ -4,8 +4,9 @@
 // ============================================
 
 import {Ionicons} from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {LinearGradient} from 'expo-linear-gradient';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   Alert,
   FlatList,
@@ -136,6 +137,13 @@ export function CustomerSelector({
   const [showPicker, setShowPicker] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [isQuick, setIsQuick] = useState(quickEntry);
+  // Per-company list of recently-selected customer IDs, most recent first.
+  // Persisted in AsyncStorage so it survives cold starts. Used to surface the
+  // last 3 picked customers at the top of the picker for faster reuse.
+  const [recentCustomerIds, setRecentCustomerIds] = useState<string[]>([]);
+  const recentStorageKey = userProfile?.company_id
+    ? `@gaspilot_recent_customers:${userProfile.company_id}`
+    : null;
 
   useEffect(() => {
     setIsQuick(quickEntry);
@@ -165,6 +173,36 @@ export function CustomerSelector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userProfile?.company_id]);
 
+  // Load the recently-used customer list when the company changes.
+  useEffect(() => {
+    if (!recentStorageKey) {
+      setRecentCustomerIds([]);
+      return;
+    }
+    AsyncStorage.getItem(recentStorageKey)
+      .then((raw) => {
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setRecentCustomerIds(parsed.filter((id): id is string => typeof id === 'string'));
+          }
+        } catch {
+          // ignore malformed cache
+        }
+      })
+      .catch(() => {});
+  }, [recentStorageKey]);
+
+  const rememberRecentCustomer = (customerId: string) => {
+    if (!recentStorageKey) return;
+    setRecentCustomerIds((prev) => {
+      const next = [customerId, ...prev.filter((id) => id !== customerId)].slice(0, 10);
+      AsyncStorage.setItem(recentStorageKey, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+
   const fetchCustomers = async () => {
     if (!userProfile?.company_id) return;
     const {data} = await supabase
@@ -193,6 +231,7 @@ export function CustomerSelector({
       phone: cust.phone || '',
       email: cust.email || '',
     });
+    rememberRecentCustomer(cust.id);
     setShowPicker(false);
   };
 
@@ -241,10 +280,6 @@ export function CustomerSelector({
   };
 
   const handleCreateCustomerInDB = async () => {
-    if ((!value.customerName && !value.customerCompany) || !value.addressLine1 || !value.postCode) {
-      Alert.alert('Missing Info', 'Either Name or Company, Address, and Post Code are required.');
-      return;
-    }
     try {
       const insertData = buildCustomerInsert(value, userProfile?.company_id!);
       const {data: newCust, error} = await supabase
@@ -287,16 +322,39 @@ export function CustomerSelector({
     }
   };
 
-  const filteredCustomers = existingCustomers.filter(
-    (c) =>
-      c.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      c.address.toLowerCase().includes(searchText.toLowerCase()) ||
-      c.email?.toLowerCase().includes(searchText.toLowerCase()) ||
-      c.phone?.includes(searchText),
-  );
+  const filteredCustomers = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const matches = existingCustomers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.address.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q) ||
+        c.phone?.includes(searchText),
+    );
+
+    // When the user is actively searching, respect their query and don't
+    // reorder. With an empty search, surface the 3 most-recently-picked
+    // customers at the top of the list (preserving recency order), then the
+    // remaining customers alphabetically as fetched.
+    if (q.length > 0 || recentCustomerIds.length === 0) return matches;
+
+    const byId = new Map(matches.map((c) => [c.id, c]));
+    const recentTop: Customer[] = [];
+    for (const id of recentCustomerIds) {
+      const c = byId.get(id);
+      if (c) {
+        recentTop.push(c);
+        byId.delete(id);
+        if (recentTop.length >= 3) break;
+      }
+    }
+    if (recentTop.length === 0) return matches;
+    const rest = matches.filter((c) => byId.has(c.id));
+    return [...recentTop, ...rest];
+  }, [existingCustomers, searchText, recentCustomerIds]);
 
   const isLocked = prefillMode === 'locked' && !isEditing;
-  // Always show input fields — even for existing customers (pre-filled)
+  // Always show input fields - even for existing customers (pre-filled)
   const showInputs = hideTabs || isEditing || customerMode === 'new' || (customerMode === 'existing' && !!value.customerId);
 
   // ──────────────────────────────────────────────────────────────────
@@ -393,7 +451,7 @@ export function CustomerSelector({
           <View style={{flex: 1}}>
             <Text style={[s.editBannerTitle, isDark && {color: theme.text.title}]}>Editing Details</Text>
             <Text style={[s.editBannerSub, isDark && {color: theme.text.muted}]}>
-              Update this record or save as a new customer.
+              Changes apply to this document only unless you tap Update.
             </Text>
           </View>
         </Animated.View>
@@ -450,7 +508,7 @@ export function CustomerSelector({
               entering={FadeInDown.delay(100).duration(350).springify()}
               style={[s.card, darkCard]}
             >
-              {renderLabel('Select Customer *')}
+              {renderLabel('Select Customer')}
               <TouchableOpacity
                 style={[s.pickerBtn, darkInput]}
                 activeOpacity={0.7}
@@ -527,6 +585,10 @@ export function CustomerSelector({
               entering={FadeInDown.delay(100).duration(350).springify()}
               style={[s.card, darkCard]}
             >
+              <View style={s.sectionHeader}>
+                <Text style={[s.sectionTitle, darkTitle]}>Customer / Landlord</Text>
+              </View>
+
               {/* When existing customer selected, show change/clear buttons */}
               {customerMode === 'existing' && value.customerId && (
                 <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12}}>
@@ -558,14 +620,14 @@ export function CustomerSelector({
                 </View>
               )}
 
-              {renderLabel('Contact Name *')}
-              {renderInput('e.g. Sarah Jenkins', value.customerName, 'customerName')}
+              {renderLabel('Contact Name')}
+              {renderInput('Sarah Jenkins', value.customerName, 'customerName')}
 
               {isQuick ? (
                 <>
-                  {renderLabel('Address / Location (Optional)')}
+                  {renderLabel('Address / Location')}
                   {renderInput(
-                    'e.g. 12 High St, WR1',
+                    '12 High St, WR1',
                     value.addressLine1,
                     'addressLine1',
                   )}
@@ -574,12 +636,12 @@ export function CustomerSelector({
                 <>
                   {renderLabel('Company Name')}
                   {renderInput(
-                    'e.g. Jenkins Plumbing Ltd',
+                    'Jenkins Plumbing Ltd',
                     value.customerCompany,
                     'customerCompany',
                   )}
 
-                  {renderLabel('Address Line 1 *')}
+                  {renderLabel('Address Line 1')}
                   {renderInput(
                     'Street address',
                     value.addressLine1,
@@ -599,7 +661,7 @@ export function CustomerSelector({
                       {renderInput('Worcester', value.city, 'city')}
                     </View>
                     <View style={{flex: 1}}>
-                      {renderLabel('Post Code *')}
+                      {renderLabel('Post Code')}
                       {renderInput('WR1 1PA', value.postCode, 'postCode', {
                         autoCapitalize: 'characters',
                       })}
@@ -690,7 +752,7 @@ export function CustomerSelector({
                             style={s.gradientBtn}
                           >
                             <Ionicons name="sync" size={18} color={UI.text.white} />
-                            <Text style={s.gradientBtnText}>Update Existing</Text>
+                            <Text style={s.gradientBtnText}>Update</Text>
                           </LinearGradient>
                         </TouchableOpacity>
                       </View>
@@ -706,7 +768,7 @@ export function CustomerSelector({
                           style={[s.gradientBtn, {paddingVertical: 14}]}
                         >
                           <Ionicons name="add-circle-outline" size={20} color={UI.text.white} />
-                          <Text style={s.gradientBtnText}>Save as New Customer</Text>
+                          <Text style={s.gradientBtnText}>Save as New</Text>
                         </LinearGradient>
                       </TouchableOpacity>
                     </View>
@@ -717,7 +779,7 @@ export function CustomerSelector({
               {showActions &&
                 !isEditing &&
                 customerMode === 'new' &&
-                value.customerName.length > 0 && (
+                (value.customerName.length > 0 || value.customerCompany.length > 0) && (
                   <Animated.View entering={FadeInUp.delay(150).duration(300)}>
                     <TouchableOpacity
                       style={s.gradientBtnWrap}
@@ -731,9 +793,7 @@ export function CustomerSelector({
                         style={[s.gradientBtn, {marginTop: 6}]}
                       >
                         <Ionicons name="save-outline" size={20} color={UI.text.white} />
-                        <Text style={s.gradientBtnText}>
-                          Save Customer to Database
-                        </Text>
+                        <Text style={s.gradientBtnText}>Save Customer</Text>
                       </LinearGradient>
                     </TouchableOpacity>
                   </Animated.View>
@@ -743,34 +803,25 @@ export function CustomerSelector({
         </>
       )}
 
-      {/* ─── JOB / SITE ADDRESS ─── */}
+      {/* ─── INSPECTION DETAILS ─── */}
       {showJobAddress && !isQuick && !isLocked && (
         <Animated.View
           entering={FadeInDown.delay(150).duration(350).springify()}
-          style={[s.jobCard, darkCard]}
+          style={[s.card, darkCard]}
         >
-          <LinearGradient
-            colors={isDark ? [theme.brand.primary, theme.brand.primaryDark] as [string, string] : UI.gradients.blueLight}
-            start={{x: 0, y: 0}}
-            end={{x: 0, y: 1}}
-            style={s.jobAccent}
-          />
-          <View style={s.jobBody}>
-            <View style={[s.row, {alignItems: 'center', marginBottom: 10}]}>
-              <View style={s.jobLabelRow}>
-                <Ionicons name="location" size={16} color={UI.status.inProgress} />
-                <Text style={s.jobLabel}>Job / Site Address</Text>
-              </View>
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                <Text style={{fontSize: 12, color: UI.text.muted}}>Same</Text>
-                <Switch
-                  value={value.sameAsBilling}
-                  onValueChange={(val) => update('sameAsBilling', val)}
-                  trackColor={{false: UI.surface.divider, true: UI.brand.accent}}
-                  thumbColor={value.sameAsBilling ? UI.brand.primary : '#f4f4f5'}
-                />
-              </View>
-            </View>
+          <View style={s.sectionHeader}>
+            <Text style={[s.sectionTitle, darkTitle]}>Inspection Details</Text>
+          </View>
+          <View style={[s.row, {alignItems: 'center', justifyContent: 'space-between', marginBottom: 10}]}>
+            <Text style={[s.label, darkLabel]}>Same address</Text>
+            <Switch
+              value={value.sameAsBilling}
+              onValueChange={(val) => update('sameAsBilling', val)}
+              trackColor={{false: UI.surface.divider, true: UI.brand.accent}}
+              thumbColor={value.sameAsBilling ? UI.brand.primary : '#f4f4f5'}
+            />
+          </View>
+          <View>
             {!value.sameAsBilling && (
               <Animated.View entering={FadeInDown.duration(250)}>
                 <SiteAddressSelector
@@ -1003,6 +1054,11 @@ export function getJobAddress(form: CustomerFormData) {
   };
 }
 
+// Job-address persistence helpers live in customerUtils to keep a single source
+// of truth; re-exported here so invoice/quote screens import them alongside the
+// rest of the customer-form API.
+export {buildJobAddressPayload, resolveSameAsBilling} from './customerUtils';
+
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};
   return {
@@ -1107,6 +1163,25 @@ const s = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
     marginBottom: 12,
+  },
+  sectionHeader: {
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: UI.text.title,
+  },
+  sectionHelp: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 18,
+    color: UI.text.muted,
+  },
+  sameAsText: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: UI.text.muted,
   },
 
   // Labels & inputs
@@ -1264,26 +1339,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
   },
   gradientBtnText: {fontWeight: '700', color: UI.text.white, fontSize: 15},
-
-  // Job address card
-  jobCard: {
-    backgroundColor: GLASS_BG,
-    borderWidth: 1,
-    borderColor: GLASS_BORDER,
-    borderRadius: 18,
-    marginBottom: 12,
-    flexDirection: 'row',
-    overflow: 'hidden',
-    shadowColor: UI.text.muted,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  jobAccent: {width: 4},
-  jobBody: {flex: 1, padding: 14},
-  jobLabelRow: {flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1},
-  jobLabel: {fontSize: 13, fontWeight: '700', color: UI.status.inProgress},
 
   // Avatar
   avatar: {justifyContent: 'center', alignItems: 'center'},

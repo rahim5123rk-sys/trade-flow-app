@@ -1,14 +1,16 @@
 import {Ionicons} from '@expo/vector-icons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {router, useFocusEffect} from 'expo-router'; // Added useFocusEffect
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -17,6 +19,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Onboarding, {OnboardingTip} from '../../../../components/Onboarding';
 import {SwipeableJobCard} from '../../../../components/SwipeableJobCard';
 import {Colors, UI} from '../../../../constants/theme';
+import SegmentedControl from '../../../../components/ui/SegmentedControl';
+import {SkeletonList} from '../../../../components/ui/Skeleton';
 import {useJobs} from '../../../../hooks/useJobs';
 import {useRealtimeJobs} from '../../../../hooks/useRealtime';
 import {useWorkers} from '../../../../hooks/useWorkers';
@@ -26,32 +30,43 @@ import {useAppTheme} from '../../../../src/context/ThemeContext';
 
 const JOBS_TIPS: OnboardingTip[] = [
   {
-    title: 'Your Jobs List',
-    description: 'All your active jobs appear here, sorted by date. Swipe a job to update its status.',
+    title: 'Your full jobs list',
+    description: 'Every job lives here, newest first. Tap one to open it, or swipe across to update its status quickly.',
     icon: 'briefcase-outline',
     position: 'center',
     arrowDirection: 'none',
     accent: '#1D4ED8',
   },
   {
-    title: 'Filter Jobs',
-    description: 'Use the filter tabs at the top to switch between All Jobs and My Jobs.',
+    title: 'Search by name or ref',
+    description: 'Type a customer name, address or job number (like JR-0007) to find the right job in seconds.',
+    icon: 'search-outline',
+    position: 'top',
+    arrowDirection: 'up',
+    accent: '#0284C7',
+    hint: 'The search bar sits right at the top of this screen.',
+  },
+  {
+    title: 'Switch between tabs',
+    description: 'Active shows what you\'re working on. Completed shows the rest. Use the filter chips to narrow down by status - like hiding paid jobs.',
     icon: 'funnel-outline',
     position: 'top',
     arrowDirection: 'up',
     accent: '#7C3AED',
   },
   {
-    title: 'Swipe Actions',
-    description: 'Swipe right to advance status (Start → Complete → Paid). Swipe left to revert or delete.',
+    title: 'Swipe to change status',
+    description: 'Slide a job to the right to move it forward - Start, then Done, then Paid. No need to open it.',
     icon: 'swap-horizontal-outline',
     position: 'center',
-    arrowDirection: 'down',
-    accent: '#059669',
+    arrowDirection: 'none',
+    accent: '#10B981',
+    demo: 'swipe-right',
+    hint: 'Swipe the other way (left) to reopen a finished job or remove it.',
   },
   {
-    title: 'Create New Jobs',
-    description: 'Tap the + button at the bottom right to create a new job with customer details, scheduling and pricing.',
+    title: 'Add a new job',
+    description: 'The big + button at the bottom right adds a new job. Pick a customer, set the date, and you\'re done.',
     icon: 'add-circle-outline',
     position: 'bottom',
     arrowDirection: 'down',
@@ -65,6 +80,17 @@ const DONE_STATUSES = new Set(['complete', 'paid']);
 
 type ScopeFilter = 'all' | 'mine';
 type JobTab = 'active' | 'completed' | 'workers';
+type ActiveStatusFilter = 'all' | 'pending' | 'in_progress';
+type CompletedStatusFilter = 'all' | 'complete' | 'paid';
+type SortKey = 'scheduled' | 'created' | 'status' | 'customer';
+
+const SORT_OPTIONS: {key: SortKey; label: string}[] = [
+  {key: 'scheduled', label: 'Scheduled date'},
+  {key: 'created', label: 'Date created'},
+  {key: 'status', label: 'Status'},
+  {key: 'customer', label: 'Customer'},
+];
+const STATUS_ORDER: Record<string, number> = {pending: 0, in_progress: 1, complete: 2, paid: 3};
 
 export default function UnifiedJobList() {
   const {userProfile, user} = useAuth();
@@ -77,7 +103,15 @@ export default function UnifiedJobList() {
 
   const [filter, setFilter] = useState<ScopeFilter>('mine');
   const [tab, setTab] = useState<JobTab>('active');
+  const [activeStatusFilter, setActiveStatusFilter] = useState<ActiveStatusFilter>('all');
+  const [completedStatusFilter, setCompletedStatusFilter] = useState<CompletedStatusFilter>('all');
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [missedCollapsed, setMissedCollapsed] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>('scheduled');
+  const [sortAsc, setSortAsc] = useState(true);
+  const [showSortMenu, setShowSortMenu] = useState(false);
+  const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const isAdmin = userProfile?.role === 'admin';
   const showWorkersTab = isAdmin && workers.length > 0;
 
@@ -103,16 +137,21 @@ export default function UnifiedJobList() {
     );
   }, [workers]);
 
+  // First focus does a normal fetch (skeleton). Every focus after that - e.g.
+  // coming back from a job detail - refetches silently so the list (and the
+  // user's scroll position) stays exactly where it was.
+  const hasFetchedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (userProfile?.company_id) {
-        fetchJobs();
+        fetchJobs({silent: hasFetchedRef.current});
+        hasFetchedRef.current = true;
       }
     }, [userProfile?.company_id, fetchJobs])
   );
 
   // Live updates when jobs change (from other devices / workers)
-  useRealtimeJobs(userProfile?.company_id, fetchJobs);
+  useRealtimeJobs(userProfile?.company_id, () => fetchJobs({silent: true}));
 
   const handleUpdateJobStatus = async (
     jobId: string,
@@ -127,7 +166,7 @@ export default function UnifiedJobList() {
     if (error) {
       Alert.alert('Error', 'Could not update job status.');
     } else {
-      fetchJobs();
+      fetchJobs({silent: true});
     }
   };
 
@@ -153,7 +192,7 @@ export default function UnifiedJobList() {
                 await supabase.storage.from('job-photos').remove(photoPaths);
               }
             } catch {
-              // best-effort — proceed with job deletion regardless
+              // best-effort - proceed with job deletion regardless
             }
           }
 
@@ -166,7 +205,7 @@ export default function UnifiedJobList() {
           if (error) {
             Alert.alert('Error', 'Could not delete job.');
           } else {
-            fetchJobs();
+            fetchJobs({silent: true});
           }
         },
       },
@@ -186,14 +225,99 @@ export default function UnifiedJobList() {
   };
 
   const scopedJobs = useMemo(() => {
-    if (filter === 'mine' && user) {
-      return jobs.filter((job) => Array.isArray(job.assigned_to) && job.assigned_to.includes(user.id));
-    }
-    return jobs;
-  }, [filter, jobs, user]);
+    const base = filter === 'mine' && user
+      ? jobs.filter((job) => Array.isArray(job.assigned_to) && job.assigned_to.includes(user.id))
+      : jobs;
 
-  const activeJobs = useMemo(() => scopedJobs.filter((job) => !DONE_STATUSES.has(job.status)), [scopedJobs]);
-  const completedJobs = useMemo(() => scopedJobs.filter((job) => DONE_STATUSES.has(job.status)), [scopedJobs]);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return base;
+
+    return base.filter((job) => {
+      const title = (job.title || '').toLowerCase();
+      const ref = (job.reference || '').toLowerCase();
+      const snapshot = job.customer_snapshot || {};
+      const customerName = (snapshot.name || '').toLowerCase();
+      const address = (snapshot.address || '').toLowerCase();
+      return title.includes(q) || ref.includes(q) || customerName.includes(q) || address.includes(q);
+    });
+  }, [filter, jobs, user, searchQuery]);
+
+  // Apply the user-selected sort to a job list.
+  const sortJobs = useCallback(<T extends any[]>(list: T): T => {
+    const dir = sortAsc ? 1 : -1;
+    return [...list].sort((a: any, b: any) => {
+      switch (sortKey) {
+        case 'created':
+          return (new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()) * dir;
+        case 'status':
+          return ((STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99)) * dir;
+        case 'customer':
+          return (a.customer_snapshot?.name || '').localeCompare(b.customer_snapshot?.name || '') * dir;
+        case 'scheduled':
+        default:
+          return ((a.scheduled_date || 0) - (b.scheduled_date || 0)) * dir;
+      }
+    }) as T;
+  }, [sortKey, sortAsc]);
+
+  const allActiveJobs = useMemo(() => scopedJobs.filter((job) => !DONE_STATUSES.has(job.status)), [scopedJobs]);
+  const allCompletedJobs = useMemo(() => scopedJobs.filter((job) => DONE_STATUSES.has(job.status)), [scopedJobs]);
+
+  // Status chip filters applied per tab (e.g. hide paid jobs on Completed).
+  const activeJobs = useMemo(
+    () => (activeStatusFilter === 'all' ? allActiveJobs : allActiveJobs.filter((job) => job.status === activeStatusFilter)),
+    [allActiveJobs, activeStatusFilter],
+  );
+  const completedJobs = useMemo(
+    () => sortJobs(completedStatusFilter === 'all' ? allCompletedJobs : allCompletedJobs.filter((job) => job.status === completedStatusFilter)),
+    [allCompletedJobs, completedStatusFilter, sortJobs],
+  );
+
+  const statusChips = useMemo(() => {
+    if (tab === 'active') {
+      const pending = allActiveJobs.filter((job) => job.status === 'pending').length;
+      const inProgress = allActiveJobs.filter((job) => job.status === 'in_progress').length;
+      return [
+        {key: 'all', label: `All (${allActiveJobs.length})`},
+        {key: 'pending', label: `Pending (${pending})`},
+        {key: 'in_progress', label: `In progress (${inProgress})`},
+      ];
+    }
+    if (tab === 'completed') {
+      const unpaid = allCompletedJobs.filter((job) => job.status === 'complete').length;
+      const paid = allCompletedJobs.filter((job) => job.status === 'paid').length;
+      return [
+        {key: 'all', label: `All (${allCompletedJobs.length})`},
+        {key: 'complete', label: `Unpaid (${unpaid})`},
+        {key: 'paid', label: `Paid (${paid})`},
+      ];
+    }
+    return [];
+  }, [tab, allActiveJobs, allCompletedJobs]);
+
+  const selectedStatusChip = tab === 'active' ? activeStatusFilter : completedStatusFilter;
+  const onSelectStatusChip = (key: string) => {
+    if (tab === 'active') setActiveStatusFilter(key as ActiveStatusFilter);
+    else if (tab === 'completed') setCompletedStatusFilter(key as CompletedStatusFilter);
+  };
+
+  // Split active jobs into missed (scheduled before today, still open) and
+  // upcoming (today + future). Shown as separate sections on the Active tab.
+  const {missedJobs, upcomingJobs} = useMemo(() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startMs = startOfToday.getTime();
+    const missed: typeof activeJobs = [];
+    const upcoming: typeof activeJobs = [];
+    for (const job of activeJobs) {
+      if (job.scheduled_date < startMs) missed.push(job);
+      else upcoming.push(job);
+    }
+    // Missed always shows most-recently-missed first; upcoming honours the
+    // user's chosen sort.
+    missed.sort((a, b) => b.scheduled_date - a.scheduled_date);
+    return {missedJobs: missed, upcomingJobs: sortJobs(upcoming)};
+  }, [activeJobs, sortJobs]);
   const selectedWorker = workers.find((worker: any) => worker.id === selectedWorkerId) || null;
   const selectedWorkerJobs = useMemo(() => {
     if (!selectedWorkerId) return [];
@@ -201,12 +325,12 @@ export default function UnifiedJobList() {
   }, [jobs, selectedWorkerId]);
 
   const workerActiveJobs = useMemo(
-    () => selectedWorkerJobs.filter((job) => !DONE_STATUSES.has(job.status)),
-    [selectedWorkerJobs],
+    () => sortJobs(selectedWorkerJobs.filter((job) => !DONE_STATUSES.has(job.status))),
+    [selectedWorkerJobs, sortJobs],
   );
   const workerCompletedJobs = useMemo(
-    () => selectedWorkerJobs.filter((job) => DONE_STATUSES.has(job.status)),
-    [selectedWorkerJobs],
+    () => sortJobs(selectedWorkerJobs.filter((job) => DONE_STATUSES.has(job.status))),
+    [selectedWorkerJobs, sortJobs],
   );
 
   const listRows = useMemo(() => {
@@ -219,9 +343,22 @@ export default function UnifiedJobList() {
       ];
     }
 
-    const source = tab === 'completed' ? completedJobs : activeJobs;
-    return source.map((job) => ({type: 'job' as const, key: `${tab}-job-${job.id}`, item: job}));
-  }, [tab, workerActiveJobs, workerCompletedJobs, completedJobs, activeJobs]);
+    if (tab === 'completed') {
+      return completedJobs.map((job) => ({type: 'job' as const, key: `completed-job-${job.id}`, item: job}));
+    }
+
+    // Active tab: render "Missed Jobs" (if any, collapsible) above "Upcoming Jobs".
+    return [
+      ...(missedJobs.length > 0
+        ? [{type: 'section' as const, key: 'section-missed', title: `Missed Jobs (${missedJobs.length})`, accent: 'missed' as const, collapsible: true}]
+        : []),
+      ...(missedCollapsed ? [] : missedJobs.map((job) => ({type: 'job' as const, key: `missed-job-${job.id}`, item: job}))),
+      ...(upcomingJobs.length > 0
+        ? [{type: 'section' as const, key: 'section-upcoming', title: 'Upcoming Jobs'}]
+        : []),
+      ...upcomingJobs.map((job) => ({type: 'job' as const, key: `upcoming-job-${job.id}`, item: job})),
+    ];
+  }, [tab, workerActiveJobs, workerCompletedJobs, completedJobs, missedJobs, upcomingJobs, missedCollapsed]);
 
   const visibleCount = tab === 'workers'
     ? selectedWorkerJobs.length
@@ -229,13 +366,26 @@ export default function UnifiedJobList() {
       ? completedJobs.length
       : activeJobs.length;
 
-  const renderJobRow = (item: any, index: number) => {
+  const renderJobRow = (item: any, index: number, isMissed = false) => {
     const scheduledAt = new Date(item.scheduled_date);
     const time = scheduledAt.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-    const subtitle = `${item.customer_snapshot?.name || 'Unknown customer'} • ${scheduledAt.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}`;
+    const dateStr = scheduledAt.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
+    const hasCustomer = !!item.customer_snapshot?.name;
+    const isExpanded = expandedJobId === item.id;
+    const jobAddress = item.customer_snapshot?.address || item.job_address?.address_line_1 || '';
 
     const nextStatus = getNextStatus(item.status);
     const prevStatus = getPrevStatus(item.status);
+
+    // First tap expands the card to show key details; a second tap opens the
+    // full job view.
+    const handleCardPress = () => {
+      if (isExpanded) {
+        router.push({pathname: '/(app)/jobs/[id]', params: {id: item.id, from: 'jobs'}} as any);
+      } else {
+        setExpandedJobId(item.id);
+      }
+    };
 
     return (
       <Animated.View entering={FadeInDown.delay(Math.min(index * 30, 200)).duration(300)}>
@@ -251,8 +401,11 @@ export default function UnifiedJobList() {
           onDelete={() => handleDeleteJob(item.id)}
         >
           <TouchableOpacity
-            style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
-            onPress={() => router.push({pathname: '/(app)/jobs/[id]', params: {id: item.id, from: 'jobs'}} as any)}
+            style={[
+              styles.card,
+              isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border},
+            ]}
+            onPress={handleCardPress}
             activeOpacity={0.72}
           >
             <View style={styles.cardBody}>
@@ -262,7 +415,10 @@ export default function UnifiedJobList() {
 
                 <View style={styles.jobInfo}>
                   <Text style={[styles.jobTitle, {color: theme.text.title}]} numberOfLines={1}>{item.title}</Text>
-                  <Text style={[styles.customer, {color: theme.text.body}]} numberOfLines={1}>{subtitle}</Text>
+                  <Text style={[styles.customer, {color: theme.text.body}]} numberOfLines={1}>
+                    <Text style={!hasCustomer ? styles.noCustomer : undefined}>{hasCustomer ? item.customer_snapshot.name : 'No customer'}</Text>
+                    <Text style={styles.customerMeta}>{`  •  ${dateStr}`}</Text>
+                  </Text>
                 </View>
 
                 <View
@@ -291,7 +447,35 @@ export default function UnifiedJobList() {
               </View>
             </View>
 
-            <Ionicons name="chevron-forward" size={16} color={theme.surface.border} style={styles.cardChevron} />
+            {isExpanded ? (
+              <Animated.View entering={FadeInDown.duration(160)} style={[styles.expandedDetails, {borderTopColor: theme.surface.border}]}>
+                <View style={styles.expandedRow}>
+                  <Ionicons name="calendar-outline" size={15} color={theme.text.muted} />
+                  <Text style={[styles.expandedText, {color: theme.text.body}]}>{dateStr} · {time}</Text>
+                </View>
+                {hasCustomer ? (
+                  <View style={styles.expandedRow}>
+                    <Ionicons name="person-outline" size={15} color={theme.text.muted} />
+                    <Text style={[styles.expandedText, {color: theme.text.body}]} numberOfLines={1}>{item.customer_snapshot.name}</Text>
+                  </View>
+                ) : null}
+                {jobAddress ? (
+                  <View style={styles.expandedRow}>
+                    <Ionicons name="location-outline" size={15} color={theme.text.muted} />
+                    <Text style={[styles.expandedText, {color: theme.text.body}]} numberOfLines={2}>{jobAddress}</Text>
+                  </View>
+                ) : null}
+                {typeof item.price === 'number' && item.price > 0 ? (
+                  <View style={styles.expandedRow}>
+                    <Ionicons name="cash-outline" size={15} color={theme.text.muted} />
+                    <Text style={[styles.expandedText, {color: theme.text.body}]}>£{item.price.toFixed(2)}</Text>
+                  </View>
+                ) : null}
+                <Text style={[styles.expandedHint, {color: theme.text.muted}]}>Tap again to open full job</Text>
+              </Animated.View>
+            ) : null}
+
+            <Ionicons name={isExpanded ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.surface.border} style={styles.cardChevron} />
           </TouchableOpacity>
         </SwipeableJobCard>
       </Animated.View>
@@ -318,54 +502,120 @@ export default function UnifiedJobList() {
                 : 'Your active and completed jobs'}
           </Text>
         </View>
-        <View style={[styles.countBadge, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]}>
-          <Text style={[styles.countText, {color: theme.text.title}]}>{visibleCount}</Text>
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(50).springify()} style={styles.searchWrap}>
+        <View style={[styles.searchBar, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
+          <Ionicons name="search" size={16} color={theme.text.muted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search jobs, customers, address"
+            placeholderTextColor={theme.text.muted}
+            style={[styles.searchInput, {color: theme.text.title}]}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={16} color={theme.text.muted} />
+            </TouchableOpacity>
+          )}
         </View>
       </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(60).springify()} style={styles.toggleWrap}>
-        <View style={[styles.toggleContainer, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
-          <TouchableOpacity
-            style={[styles.toggleBtn, tab === 'active' && [styles.toggleActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)'}]]}
-            onPress={() => setTab('active')}
-          >
-            <Text style={[styles.toggleText, tab === 'active' ? styles.toggleTextActive : styles.toggleTextInactive]}>Active</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.toggleBtn, tab === 'completed' && [styles.toggleActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)'}]]}
-            onPress={() => setTab('completed')}
-          >
-            <Text style={[styles.toggleText, tab === 'completed' ? styles.toggleTextActive : styles.toggleTextInactive]}>Completed</Text>
-          </TouchableOpacity>
-          {showWorkersTab ? (
-            <TouchableOpacity
-              style={[styles.toggleBtn, tab === 'workers' && [styles.toggleActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)'}]]}
-              onPress={() => setTab('workers')}
-            >
-              <Text style={[styles.toggleText, tab === 'workers' ? styles.toggleTextActive : styles.toggleTextInactive]}>Workers</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
+        <SegmentedControl
+          segments={[
+            {key: 'active', label: `Active (${allActiveJobs.length})`},
+            {key: 'completed', label: `Completed (${allCompletedJobs.length})`},
+            ...(showWorkersTab ? [{key: 'workers', label: 'Workers'}] : []),
+          ]}
+          value={tab}
+          onChange={(k) => setTab(k as JobTab)}
+        />
       </Animated.View>
 
       {isAdmin && tab !== 'workers' && (
         <Animated.View entering={FadeInDown.delay(80).springify()} style={styles.toggleWrap}>
-          <View style={[styles.toggleContainer, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
-            <TouchableOpacity
-              style={[styles.toggleBtn, filter === 'all' && [styles.toggleActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)'}]]}
-              onPress={() => setFilter('all')}
-            >
-              <Text style={[styles.toggleText, filter === 'all' ? styles.toggleTextActive : styles.toggleTextInactive]}>All Jobs</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.toggleBtn, filter === 'mine' && [styles.toggleActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)'}]]}
-              onPress={() => setFilter('mine')}
-            >
-              <Text style={[styles.toggleText, filter === 'mine' ? styles.toggleTextActive : styles.toggleTextInactive]}>My Jobs</Text>
-            </TouchableOpacity>
-          </View>
+          <SegmentedControl
+            segments={[
+              {key: 'all', label: 'All Jobs'},
+              {key: 'mine', label: 'My Jobs'},
+            ]}
+            value={filter}
+            onChange={(k) => setFilter(k as ScopeFilter)}
+          />
         </Animated.View>
       )}
+
+      {statusChips.length > 0 && (
+        <Animated.View entering={FadeInDown.delay(90).springify()} style={styles.filterChipsRow}>
+          {statusChips.map((chip) => {
+            const isActive = chip.key === selectedStatusChip;
+            return (
+              <TouchableOpacity
+                key={chip.key}
+                style={[
+                  styles.filterChip,
+                  isActive
+                    ? [styles.filterChipActive, isDark && {backgroundColor: 'rgba(255,255,255,0.12)', borderColor: theme.brand.primary}]
+                    : [styles.filterChipInactive, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}],
+                ]}
+                onPress={() => onSelectStatusChip(chip.key)}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.filterChipText, {color: isActive ? theme.brand.primary : theme.text.body}]}>
+                  {chip.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </Animated.View>
+      )}
+
+      {tab !== 'workers' && (
+        <View style={styles.sortRow}>
+          <TouchableOpacity
+            style={[styles.sortBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
+            onPress={() => setShowSortMenu(true)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="swap-vertical" size={15} color={theme.text.body} />
+            <Text style={[styles.sortBtnText, {color: theme.text.body}]}>
+              {SORT_OPTIONS.find((o) => o.key === sortKey)?.label}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.sortDirBtn, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
+            onPress={() => setSortAsc((v) => !v)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={15} color={theme.text.body} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <Modal visible={showSortMenu} transparent animationType="fade" onRequestClose={() => setShowSortMenu(false)}>
+        <TouchableOpacity style={styles.sortBackdrop} activeOpacity={1} onPress={() => setShowSortMenu(false)}>
+          <View style={[styles.sortMenu, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}>
+            <Text style={[styles.sortMenuTitle, {color: theme.text.muted}]}>Sort by</Text>
+            {SORT_OPTIONS.map((opt) => (
+              <TouchableOpacity
+                key={opt.key}
+                style={styles.sortMenuItem}
+                onPress={() => {setSortKey(opt.key); setShowSortMenu(false);}}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.sortMenuItemText, {color: theme.text.title}]}>{opt.label}</Text>
+                {sortKey === opt.key ? <Ionicons name="checkmark" size={18} color={theme.brand.primary} /> : null}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {showWorkersTab && tab === 'workers' ? (
         <Animated.View entering={FadeInDown.delay(90).springify()} style={styles.workerSection}>
@@ -403,18 +653,37 @@ export default function UnifiedJobList() {
       ) : null}
 
       {loading ? (
-        <ActivityIndicator size="large" color={theme.brand.primary} style={{marginTop: 24}} />
+        <View style={{paddingHorizontal: 16, marginTop: 8}}>
+          <SkeletonList count={6} />
+        </View>
       ) : (
         <FlatList
           data={listRows}
           keyExtractor={(item) => item.key}
           contentContainerStyle={{paddingHorizontal: 16, paddingBottom: 120}}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.brand.primary} />}
-          renderItem={({item, index}) => item.type === 'section' ? (
-            <View style={styles.sectionHeaderRow}>
-              <Text style={[styles.sectionHeaderText, {color: theme.text.title}]}>{item.title}</Text>
-            </View>
-          ) : renderJobRow(item.item, index)}
+          renderItem={({item, index}) => {
+            if (item.type === 'section') {
+              const isMissedSection = (item as any).accent === 'missed';
+              const collapsible = (item as any).collapsible;
+              return (
+                <TouchableOpacity
+                  style={styles.sectionHeaderRow}
+                  activeOpacity={collapsible ? 0.6 : 1}
+                  disabled={!collapsible}
+                  onPress={collapsible ? () => setMissedCollapsed((c) => !c) : undefined}
+                >
+                  <Text style={[styles.sectionHeaderText, {color: isMissedSection ? '#B91C1C' : theme.text.title}]}>
+                    {item.title}
+                  </Text>
+                  {collapsible ? (
+                    <Ionicons name={missedCollapsed ? 'chevron-down' : 'chevron-up'} size={16} color="#B91C1C" />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            }
+            return renderJobRow(item.item, index, item.key.startsWith('missed-job-'));
+          }}
           ListFooterComponent={
             hasMore ? (
               <TouchableOpacity
@@ -447,10 +716,18 @@ export default function UnifiedJobList() {
               <Ionicons name={tab === 'workers' ? 'people-outline' : 'briefcase-outline'} size={32} color={theme.surface.border} />
               <Text style={[styles.empty, {color: theme.text.muted}]}>
                 {tab === 'completed'
-                  ? 'No completed jobs found.'
+                  ? completedStatusFilter === 'paid'
+                    ? 'No paid jobs found.'
+                    : completedStatusFilter === 'complete'
+                      ? 'No unpaid jobs found.'
+                      : 'No completed jobs found.'
                   : tab === 'workers'
                     ? (selectedWorker ? `No jobs found for ${selectedWorker.display_name}.` : 'No worker selected.')
-                    : 'No active jobs found.'}
+                    : activeStatusFilter === 'pending'
+                      ? 'No pending jobs found.'
+                      : activeStatusFilter === 'in_progress'
+                        ? 'No jobs in progress.'
+                        : 'No active jobs found.'}
               </Text>
             </View>
           }
@@ -486,9 +763,27 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(15,23,42,0.04)',
   },
   countText: {color: UI.text.title, fontSize: 13, fontWeight: '700'},
-  sectionHeaderRow: {paddingTop: 6, paddingBottom: 8},
+  sectionHeaderRow: {paddingTop: 6, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   sectionHeaderText: {fontSize: 14, fontWeight: '700'},
   toggleWrap: {paddingHorizontal: 16, marginBottom: 12},
+  searchWrap: {paddingHorizontal: 16, marginTop: 4, marginBottom: 10},
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(15,23,42,0.06)',
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  searchInput: {flex: 1, fontSize: 14, fontWeight: '500', paddingVertical: 0},
   workerSection: {marginBottom: 10},
   workerChipsRow: {paddingHorizontal: 16, gap: 8},
   workerChip: {
@@ -509,6 +804,22 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(15,23,42,0.06)',
   },
   workerChipText: {fontSize: 13, fontWeight: '700'},
+  filterChipsRow: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 12},
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  filterChipActive: {
+    backgroundColor: UI.surface.primaryLight,
+    borderColor: '#C7D2FE',
+  },
+  filterChipInactive: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(15,23,42,0.06)',
+  },
+  filterChipText: {fontSize: 12, fontWeight: '700'},
   workerHint: {paddingHorizontal: 16, marginTop: 8, fontSize: 12, fontWeight: '500'},
   toggleContainer: {
     flexDirection: 'row',
@@ -576,7 +887,32 @@ const styles = StyleSheet.create({
   statusTextComplete: {color: Colors.success},
   jobTitle: {fontSize: 16, fontWeight: '700', color: UI.text.title},
   customer: {fontSize: 13, color: UI.text.body, flex: 1, marginTop: 2},
+  noCustomer: {fontStyle: 'italic', color: '#9CA3AF'},
+  customerMeta: {fontVariant: ['tabular-nums']},
   cardChevron: {marginRight: 14},
+  // Sort control
+  sortRow: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 10},
+  sortBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 10, borderWidth: 1, borderColor: UI.surface.border, backgroundColor: '#fff',
+  },
+  sortBtnText: {fontSize: 13, fontWeight: '600'},
+  sortDirBtn: {
+    alignItems: 'center', justifyContent: 'center',
+    width: 36, paddingVertical: 8,
+    borderRadius: 10, borderWidth: 1, borderColor: UI.surface.border, backgroundColor: '#fff',
+  },
+  sortBackdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', paddingHorizontal: 40},
+  sortMenu: {backgroundColor: '#fff', borderRadius: 16, paddingVertical: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent'},
+  sortMenuTitle: {fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 4},
+  sortMenuItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 13},
+  sortMenuItemText: {fontSize: 15, fontWeight: '600'},
+  // Expanded job details (first-tap preview)
+  expandedDetails: {marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 7},
+  expandedRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  expandedText: {fontSize: 13, flex: 1},
+  expandedHint: {fontSize: 11, fontStyle: 'italic', marginTop: 2},
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,

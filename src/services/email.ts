@@ -111,7 +111,7 @@ async function getCompanyEmailContext(companyId: string) {
     try {
       logoSignedUrl = await getSignedUrl(companyData.logo_url);
     } catch {
-      // ignore — no logo
+      // ignore - no logo
     }
   }
 
@@ -403,5 +403,133 @@ export async function sendCp12CertificateEmail({
     pdfBase64,
     fromName: companyCtx?.companyName || undefined,
     documentId,
+  });
+}
+
+// ─── Overdue invoice reminder ──────────────────────────────────
+
+export interface OverdueReminderInput {
+  customerName: string;
+  invoiceRef: string;
+  amountDue: string; // pre-formatted, e.g. "£240.00"
+  dueDate: string; // human readable, e.g. "1 August 2026"
+  daysOverdue: number;
+  companyName?: string;
+}
+
+/**
+ * Pure builder for the overdue-reminder wording. Returns the subject and the
+ * message body as lines so the UI can show the engineer exactly what will be
+ * sent BEFORE sending. `sendOverdueInvoiceEmail` renders the same content into
+ * the branded HTML shell.
+ */
+export function composeOverdueReminder(input: OverdueReminderInput): {
+  subject: string;
+  bodyLines: string[];
+} {
+  const days = Math.max(0, Math.round(input.daysOverdue));
+  const dayLabel = days === 1 ? 'day' : 'days';
+  const subject = `Overdue: Invoice ${input.invoiceRef} — ${input.amountDue} outstanding`;
+  const bodyLines = [
+    `Hi ${input.customerName || 'there'},`,
+    `This is a reminder that invoice ${input.invoiceRef} for ${input.amountDue} was due on ${input.dueDate} and is now ${days} ${dayLabel} overdue.`,
+    `Please arrange payment at your earliest convenience. A copy of the invoice is attached for your reference.`,
+    `If you have already made this payment, please disregard this message.`,
+    input.companyName ? `Thank you,\n${input.companyName}` : 'Thank you',
+  ];
+  return {subject, bodyLines};
+}
+
+function buildOverdueEmailHtml(opts: {
+  logoUrl: string;
+  companyName: string;
+  companyPhone: string;
+  companyEmail: string;
+  input: OverdueReminderInput;
+  bodyLines: string[];
+}): string {
+  const {logoUrl, companyName, companyPhone, companyEmail, input, bodyLines} = opts;
+  const logoSection = logoUrl
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(companyName)}" style="max-height:60px;max-width:200px;display:block;margin:0 auto;" />`
+    : `<span style="font-size:22px;font-weight:800;color:#0f172a;">${escapeHtml(companyName)}</span>`;
+  const companyContactParts = [companyPhone, companyEmail].filter(Boolean).map(escapeHtml).join(' &nbsp;·&nbsp; ');
+  const paragraphs = bodyLines
+    .map((line) => `<p style="margin:0 0 14px;font-size:15px;color:#0f172a;line-height:1.6;white-space:pre-line;">${escapeHtml(line)}</p>`)
+    .join('');
+
+  return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+        <tr><td style="padding:32px 32px 24px;text-align:center;border-bottom:1px solid #f1f5f9;">${logoSection}</td></tr>
+        <tr><td style="padding:28px 32px 4px;">
+          <h1 style="margin:0;font-size:22px;font-weight:800;color:#b91c1c;line-height:1.3;">Payment overdue</h1>
+        </td></tr>
+        <tr><td style="padding:16px 32px 8px;">${paragraphs}</td></tr>
+        <tr><td style="padding:4px 32px 24px;">
+          <div style="background-color:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:16px;">
+            <div style="font-size:13px;color:#991b1b;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">Amount due</div>
+            <div style="font-size:26px;font-weight:800;color:#b91c1c;margin-top:4px;">${escapeHtml(input.amountDue)}</div>
+            <div style="font-size:13px;color:#64748b;margin-top:6px;">Invoice ${escapeHtml(input.invoiceRef)} · Due ${escapeHtml(input.dueDate)}</div>
+          </div>
+        </td></tr>
+        ${companyContactParts ? `<tr><td style="padding:0 32px 24px;"><div style="background-color:#f8fafc;border-radius:10px;padding:14px 16px;text-align:center;"><span style="font-size:13px;color:#64748b;">${companyContactParts}</span></div></td></tr>` : ''}
+        <tr><td style="padding:20px 32px;background-color:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;">
+          <span style="font-size:12px;color:#94a3b8;">Powered by </span><span style="font-size:12px;font-weight:700;color:#94a3b8;">GasPilot</span>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+export async function sendOverdueInvoiceEmail(args: {
+  to: string[];
+  input: OverdueReminderInput;
+  subjectOverride?: string;
+  pdfBase64?: string;
+  documentId?: string;
+}): Promise<void> {
+  const recipients = sanitizeRecipients(args.to);
+  if (recipients.length === 0) throw new Error('No valid recipient emails found.');
+
+  const {data: {user}} = await supabase.auth.getUser();
+  let companyCtx: Awaited<ReturnType<typeof getCompanyEmailContext>> = null;
+  if (user) {
+    const {data: profile} = await supabase.from('profiles').select('company_id').eq('id', user.id).single();
+    if (profile?.company_id) companyCtx = await getCompanyEmailContext(profile.company_id);
+  }
+
+  const composed = composeOverdueReminder({...args.input, companyName: args.input.companyName || companyCtx?.companyName || ''});
+  const subject = (args.subjectOverride || '').trim() || composed.subject;
+  const html = buildOverdueEmailHtml({
+    logoUrl: companyCtx?.logoUrl || '',
+    companyName: companyCtx?.companyName || '',
+    companyPhone: companyCtx?.companyPhone || '',
+    companyEmail: companyCtx?.companyEmail || '',
+    input: {...args.input, companyName: args.input.companyName || companyCtx?.companyName || ''},
+    bodyLines: composed.bodyLines,
+  });
+
+  const bccList: string[] = [];
+  if (companyCtx?.ccEngineerOnEmails && user?.email) {
+    const engineerEmail = user.email.trim().toLowerCase();
+    if (!recipients.includes(engineerEmail)) bccList.push(engineerEmail);
+  }
+
+  await sendHtmlEmail({
+    to: recipients,
+    bcc: bccList.length ? bccList : undefined,
+    subject,
+    html,
+    attachmentName: `Invoice-${args.input.invoiceRef || 'overdue'}.pdf`,
+    pdfBase64: args.pdfBase64,
+    fromName: companyCtx?.companyName || undefined,
+    documentId: args.documentId,
   });
 }

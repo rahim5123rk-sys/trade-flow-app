@@ -4,13 +4,16 @@
 // ============================================
 
 import {Ionicons} from '@expo/vector-icons';
+import DateTimePicker, {DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {LinearGradient} from 'expo-linear-gradient';
 import {router, useFocusEffect} from 'expo-router';
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,16 +22,24 @@ import {
   View,
 } from 'react-native';
 import Animated, {
-  FadeIn,
   FadeInDown,
   FadeInRight,
   SlideInRight,
 } from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import JobAcceptModal from '../../../components/JobAcceptModal';
+import MilestoneGiftModal from '../../../components/MilestoneGiftModal';
 import Onboarding, {OnboardingTip} from '../../../components/Onboarding';
 import {SwipeableJobCard} from '../../../components/SwipeableJobCard';
+import WelcomeTrialModal from '../../../components/WelcomeTrialModal';
+import {SHOW_TRIAL_WELCOME_KEY} from '../../(auth)/register';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {checkAndGrantMilestone, type Milestone} from '../../../src/services/milestoneGift';
+// NextJobCard is intentionally kept in the repo (components/dashboard/NextJobCard.tsx)
+// but not rendered for now - see git history and re-import here if bringing back.
+import PartsToOrderWidget from '../../../components/dashboard/PartsToOrderWidget';
 import {Colors, UI} from '../../../constants/theme';
+import {DS} from '../../../constants/designSystem';
 import {useRealtimeJobs} from '../../../hooks/useRealtime';
 import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
@@ -42,86 +53,135 @@ import {withQueryTimeout} from '../../../src/utils/withTimeout';
 const ADMIN_TIPS: OnboardingTip[] = [
   {
     title: 'Welcome to GasPilot',
-    description: 'Your all-in-one job management app. Let\'s take a quick tour of what you can do.',
+    description: 'Let me show you around. It only takes a minute, and you can skip anytime.',
     icon: 'rocket-outline',
     position: 'center',
     arrowDirection: 'none',
     accent: '#1D4ED8',
   },
   {
-    title: 'Your Dashboard',
-    description: 'See active jobs, pending work and revenue at a glance. Pull down to refresh anytime.',
-    icon: 'grid-outline',
-    position: 'top',
-    arrowDirection: 'up',
-    accent: '#1D4ED8',
-  },
-  {
     title: 'Quick Actions',
-    description: 'Create new jobs, fill out forms, generate gas certs, send invoices and quotes — all from here.',
+    description: 'Tap one of these big buttons up top to start a new job, fill in a certificate, send an invoice or write a quote.',
     icon: 'flash-outline',
-    position: 'top',
-    arrowDirection: 'down',
+    position: 'bottom',
+    arrowDirection: 'up',
     accent: '#7C3AED',
+    hint: 'These are the four things you\'ll do most often. They live at the very top of your home screen.',
   },
   {
-    title: 'Upcoming Jobs',
-    description: 'Your next upcoming jobs appear below. Tap any job to view details, update status or add photos.',
-    icon: 'calendar-outline',
+    title: 'Swipe to update a job',
+    description: 'Slide a job card to the right to mark it Started, Done, or Paid - no need to open it.',
+    icon: 'swap-horizontal-outline',
+    position: 'center',
+    arrowDirection: 'none',
+    accent: '#10B981',
+    demo: 'swipe-right',
+    hint: 'Swipe a card the other way (left) to reopen a job or delete it.',
+  },
+  {
+    title: 'Tap a job for everything',
+    description: 'Tap any job card to see the customer, address, notes, attached certificates and parts to order.',
+    icon: 'finger-print-outline',
     position: 'center',
     arrowDirection: 'down',
     accent: '#059669',
+    demo: 'tap',
   },
   {
-    title: 'Bottom Navigation',
-    description: 'Use the tabs at the bottom to switch between Home, Calendar, Docs and Jobs.',
+    title: 'Pull down to refresh',
+    description: 'Drag the screen down with your finger to reload the latest jobs and revenue figures.',
+    icon: 'refresh-outline',
+    position: 'top',
+    arrowDirection: 'up',
+    accent: '#0284C7',
+    demo: 'pull-down',
+  },
+  {
+    title: 'Tabs at the bottom',
+    description: 'Use the bar at the bottom to jump between Home, Calendar, Documents and Jobs.',
     icon: 'compass-outline',
     position: 'bottom',
     arrowDirection: 'down',
     accent: '#D97706',
   },
   {
-    title: 'Settings & Profile',
-    description: 'Tap your avatar in the top right to manage company details, signature, invoice settings and invite workers.',
+    title: 'Your settings',
+    description: 'Tap your name or avatar in the top corner to change your company details, signature and invoice info.',
     icon: 'settings-outline',
     position: 'top',
     arrowDirection: 'up',
     accent: '#64748B',
+  },
+  {
+    title: "You're all set",
+    description: 'That\'s the tour. If you ever want to see it again, head to Settings and tap Replay tour.',
+    icon: 'checkmark-circle-outline',
+    position: 'center',
+    arrowDirection: 'none',
+    accent: '#10B981',
   },
 ];
 
 const WORKER_TIPS: OnboardingTip[] = [
   {
     title: 'Welcome to GasPilot',
-    description: 'Your jobs, schedule and tasks in one place. Let\'s walk through the basics.',
+    description: 'A quick tour so you know exactly where everything is. You can skip anytime.',
     icon: 'rocket-outline',
     position: 'center',
     arrowDirection: 'none',
     accent: '#1D4ED8',
   },
   {
-    title: 'Your Dashboard',
-    description: 'See your active and pending jobs at a glance. Pull down to refresh.',
-    icon: 'grid-outline',
-    position: 'top',
-    arrowDirection: 'up',
-    accent: '#1D4ED8',
-  },
-  {
-    title: 'Today\'s Jobs',
-    description: 'Jobs assigned to you for today appear here. Tap a job to view details, update progress or add photos.',
+    title: 'Your jobs for today',
+    description: 'The jobs your boss has given you appear right here. Tap one to see the address, notes and customer phone number.',
     icon: 'briefcase-outline',
     position: 'center',
     arrowDirection: 'down',
     accent: '#059669',
+    demo: 'tap',
   },
   {
-    title: 'Bottom Navigation',
-    description: 'Use the Calendar tab to see your upcoming schedule and the Jobs tab for a full list.',
-    icon: 'calendar-outline',
+    title: 'Swipe to start a job',
+    description: 'When you arrive on site, slide the job card to the right to mark it Started. Slide again later to mark it Done.',
+    icon: 'swap-horizontal-outline',
+    position: 'center',
+    arrowDirection: 'none',
+    accent: '#10B981',
+    demo: 'swipe-right',
+    hint: 'No need to open the job - a quick swipe is enough.',
+  },
+  {
+    title: 'Quick Actions',
+    description: 'Need to fill in a Gas Safety certificate or check your tools? The big buttons up top get you there in one tap.',
+    icon: 'flash-outline',
+    position: 'top',
+    arrowDirection: 'up',
+    accent: '#7C3AED',
+  },
+  {
+    title: 'Pull down to refresh',
+    description: 'Pull the screen down with your finger to load any new jobs the office has just sent you.',
+    icon: 'refresh-outline',
+    position: 'top',
+    arrowDirection: 'up',
+    accent: '#0284C7',
+    demo: 'pull-down',
+  },
+  {
+    title: 'Tabs at the bottom',
+    description: 'Calendar shows what\'s coming up. Jobs is the full list. Documents holds your certificates.',
+    icon: 'compass-outline',
     position: 'bottom',
     arrowDirection: 'down',
     accent: '#D97706',
+  },
+  {
+    title: "You're all set",
+    description: 'Tap "I\'m ready" to start using GasPilot. You can replay this tour anytime from Settings.',
+    icon: 'checkmark-circle-outline',
+    position: 'center',
+    arrowDirection: 'none',
+    accent: '#10B981',
   },
 ];
 
@@ -375,6 +435,7 @@ const JobTile = ({
   onAdvanceStatus,
   onRevertStatus,
   onDelete,
+  onLongPress,
 }: {
   job: DashboardJob;
   isToday?: boolean;
@@ -383,6 +444,7 @@ const JobTile = ({
   onAdvanceStatus?: () => void;
   onRevertStatus?: () => void;
   onDelete?: () => void;
+  onLongPress?: () => void;
 }) => {
   const {theme, isDark} = useAppTheme();
   const statusMap: Record<string, {color: string; label: string}> = {
@@ -398,14 +460,20 @@ const JobTile = ({
     minute: '2-digit',
   });
   const relativeDateLabel = formatRelativeDateLabel(jobDate);
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const jobDayStart = new Date(jobDate.getFullYear(), jobDate.getMonth(), jobDate.getDate());
+  const diffDays = Math.round((jobDayStart.getTime() - startOfDay.getTime()) / 86_400_000);
   const datePart = !isToday
     ? relativeDateLabel === 'Tomorrow'
       ? 'Tomorrow'
-      : `${jobDate.getDate()} ${jobDate.toLocaleDateString('en-GB', {month: 'short'})}`
+      : diffDays > 1 && diffDays <= 7
+        ? jobDate.toLocaleDateString('en-GB', {weekday: 'long'})
+        : `${jobDate.getDate()} ${jobDate.toLocaleDateString('en-GB', {month: 'short'})}`
     : null;
   const primaryAddress = getPrimaryJobAddressLine(job);
-  const cardTitle = isToday ? primaryAddress : job.title;
-  const cardSubtitle = isToday ? job.title : primaryAddress;
+  const cardTitle = job.title;
+  const cardSubtitle = primaryAddress;
 
   return (
     <Animated.View entering={FadeInRight.delay(delay).springify()}>
@@ -420,12 +488,14 @@ const JobTile = ({
           style={[s.jobTile, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
           activeOpacity={0.7}
           onPress={() => router.push({pathname: '/(app)/jobs/[id]', params: {id: job.id, from: 'jobs'}} as any)}
+          onLongPress={onLongPress}
+          delayLongPress={220}
         >
           <View style={s.jobBody}>
             <View style={s.jobTopRow}>
-              <View style={[s.jobTimeCol, !isToday && s.jobTimeColWide]}>
+              <View style={s.jobTimeCol}>
                 {datePart && (
-                  <Text style={[s.jobDate, {color: theme.text.title}]}>{datePart}</Text>
+                  <Text style={[s.jobDate, {color: theme.text.title}]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{datePart}</Text>
                 )}
                 <Text style={[s.jobTime, {color: theme.text.muted}]}>{timePart}</Text>
               </View>
@@ -509,6 +579,7 @@ const UpcomingRow = ({
   onAdvanceStatus,
   onRevertStatus,
   onDelete,
+  onLongPress,
 }: {
   job: DashboardJob;
   delay?: number;
@@ -516,6 +587,7 @@ const UpcomingRow = ({
   onAdvanceStatus?: () => void;
   onRevertStatus?: () => void;
   onDelete?: () => void;
+  onLongPress?: () => void;
 }) => {
   const d = new Date(job.scheduled_date);
   return (
@@ -527,36 +599,8 @@ const UpcomingRow = ({
         </Text>
       </View>
       <View style={{flex: 1}}>
-        <JobTile job={job} isAdmin={isAdmin} onAdvanceStatus={onAdvanceStatus} onRevertStatus={onRevertStatus} onDelete={onDelete} />
+        <JobTile job={job} isAdmin={isAdmin} onAdvanceStatus={onAdvanceStatus} onRevertStatus={onRevertStatus} onDelete={onDelete} onLongPress={onLongPress} />
       </View>
-    </Animated.View>
-  );
-};
-
-// --- Nav Button (secondary grid) ---
-const NavButton = ({
-  icon,
-  label,
-  onPress,
-  delay = 0,
-  isDark = false,
-  theme: t,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-  delay?: number;
-  isDark?: boolean;
-  theme?: ThemeTokens;
-}) => {
-  const resolvedTheme = t || UI;
-  return (
-    <Animated.View entering={FadeIn.delay(delay)} style={s.navBtnWrap}>
-      <TouchableOpacity style={s.navBtn} onPress={onPress} activeOpacity={0.7}>
-        <Ionicons name={icon} size={20} color={resolvedTheme.text.secondary} />
-        <Text style={[s.navLabel, {color: resolvedTheme.text.body}]}>{label}</Text>
-        <Ionicons name="chevron-forward" size={14} color={resolvedTheme.surface.border} />
-      </TouchableOpacity>
     </Animated.View>
   );
 };
@@ -565,7 +609,7 @@ const NavButton = ({
 export default function DashboardScreen() {
   const {userProfile, user, session} = useAuth();
   const {theme, colors, isDark} = useAppTheme();
-  const {isPro} = useSubscription();
+  const {isPro, trialDaysLeft} = useSubscription();
   const insets = useSafeAreaInsets();
   const [allJobs, setAllJobs] = useState<DashboardJob[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -573,8 +617,56 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [pendingJobs, setPendingJobs] = useState<{jobId: string; jobTitle: string; address: string}[]>([]);
   const [acceptJobId, setAcceptJobId] = useState<string | null>(null);
+  const [rescheduleJob, setRescheduleJob] = useState<DashboardJob | null>(null);
+  const [grantedMilestone, setGrantedMilestone] = useState<Milestone | null>(null);
+  const [showTrialWelcome, setShowTrialWelcome] = useState(false);
+
+  // Welcome-trial popup: register sets the flag right after a successful
+  // sign-up; we read & clear it on the next dashboard mount.
+  useEffect(() => {
+    AsyncStorage.getItem(SHOW_TRIAL_WELCOME_KEY).then((val) => {
+      if (val === '1') {
+        setShowTrialWelcome(true);
+        AsyncStorage.removeItem(SHOW_TRIAL_WELCOME_KEY).catch(() => {});
+      }
+    }).catch(() => {});
+  }, []);
+
+  // Milestone gift check — one cheap COUNT query on mount, idempotent.
+  // If the user has crossed a usage threshold (e.g. 5 certs) since last time,
+  // extend their trial and surface the celebratory modal.
+  useEffect(() => {
+    if (!session?.user?.id || !userProfile?.company_id) return;
+    let cancelled = false;
+    checkAndGrantMilestone(session.user.id, userProfile.company_id)
+      .then((m) => { if (!cancelled && m) setGrantedMilestone(m); })
+      .catch(() => { /* best-effort */ });
+    return () => { cancelled = true; };
+  }, [session?.user?.id, userProfile?.company_id]);
+  const [rescheduleDate, setRescheduleDate] = useState(new Date());
+  const [reschedulePickerMode, setReschedulePickerMode] = useState<'date' | 'time'>('date');
+  const [showReschedulePicker, setShowReschedulePicker] = useState(false);
+  const [savingReschedule, setSavingReschedule] = useState(false);
 
   const isAdmin = userProfile?.role === 'admin';
+
+  const openRescheduleModal = useCallback((job: DashboardJob) => {
+    setRescheduleJob(job);
+    setRescheduleDate(new Date(job.scheduled_date));
+    setReschedulePickerMode('date');
+    setShowReschedulePicker(false);
+  }, []);
+
+  const closeRescheduleModal = useCallback(() => {
+    if (savingReschedule) return;
+    setRescheduleJob(null);
+    setShowReschedulePicker(false);
+  }, [savingReschedule]);
+
+  const onRescheduleDateChange = useCallback((event: DateTimePickerEvent, selected?: Date) => {
+    if (Platform.OS === 'android') setShowReschedulePicker(false);
+    if (selected) setRescheduleDate(selected);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -601,11 +693,16 @@ export default function DashboardScreen() {
     }
 
     try {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const startOfTodayMs = startOfToday.getTime();
+
       let query = supabase
         .from('jobs')
         .select('id, title, reference, status, scheduled_date, customer_snapshot, assigned_to, company_id')
         .eq('company_id', userProfile.company_id)
         .neq('status', 'cancelled')
+        .gte('scheduled_date', startOfTodayMs)
         .order('scheduled_date', {ascending: true})
         .limit(50);
 
@@ -746,15 +843,53 @@ export default function DashboardScreen() {
     ]);
   };
 
+  const handleSaveReschedule = useCallback(async () => {
+    if (!rescheduleJob) return;
+
+    setSavingReschedule(true);
+    try {
+      const scheduledDate = rescheduleDate.getTime();
+      const {error} = await supabase
+        .from('jobs')
+        .update({scheduled_date: scheduledDate})
+        .eq('id', rescheduleJob.id)
+        .eq('company_id', userProfile?.company_id);
+
+      if (error) throw error;
+
+      setAllJobs((prev) => prev.map((job) => (
+        job.id === rescheduleJob.id
+          ? {...job, scheduled_date: scheduledDate}
+          : job
+      )));
+
+      setRescheduleJob(null);
+      setShowReschedulePicker(false);
+      Alert.alert('Rescheduled', 'The job has been moved to the new date and time.');
+    } catch (error: any) {
+      Alert.alert('Error', error?.message || 'Could not reschedule this job.');
+    } finally {
+      setSavingReschedule(false);
+    }
+  }, [rescheduleDate, rescheduleJob, userProfile?.company_id]);
+
   const stats = useMemo(() => {
     const now = new Date();
+    const nowMs = now.getTime();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
 
+    const isOpen = (status: string) => status !== 'complete' && status !== 'paid' && status !== 'cancelled';
+
+    // Open jobs scheduled earlier today that haven't been completed yet.
+    const missedJobs = allJobs
+      .filter((j) => j.scheduled_date >= startOfDay && j.scheduled_date < nowMs && isOpen(j.status))
+      .sort((a, b) => a.scheduled_date - b.scheduled_date);
+
+    // Truly upcoming = scheduled_date is now or in the future. Show them all
+    // (soonest first), not just the next few — a job weeks out still belongs here.
     const upcomingJobs = allJobs
-      .filter((j) => j.scheduled_date >= startOfDay && j.status !== 'complete' && j.status !== 'paid' && j.status !== 'cancelled')
-      .sort((a, b) => a.scheduled_date - b.scheduled_date)
-      .slice(0, 3);
+      .filter((j) => j.scheduled_date >= nowMs && isOpen(j.status))
+      .sort((a, b) => a.scheduled_date - b.scheduled_date);
 
     const upcomingRenewals = documents
       .filter((doc) => !!doc.expiry_date && isRenewalEligibleDocument(doc))
@@ -770,7 +905,7 @@ export default function DashboardScreen() {
       .sort((a, b) => (a.dueInDays ?? 9999) - (b.dueInDays ?? 9999))
       .slice(0, 8);
 
-    return {upcomingJobs, upcomingRenewals};
+    return {upcomingJobs, missedJobs, upcomingRenewals};
   }, [allJobs, documents]);
 
   if (loading && allJobs.length === 0) {
@@ -841,151 +976,25 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Quick Actions */}
+        {/* Quick Actions - at the top for fast access */}
         {isAdmin ? (
-          <Animated.View entering={FadeInDown.delay(100).springify()}>
+          <Animated.View entering={FadeInDown.delay(80).springify()} style={{marginBottom: 12}}>
             <Text style={[s.sectionLabel, {color: theme.text.title}]}>Quick Actions</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.quickRow}
-            >
-              <QuickAction
-                icon="add-circle"
-                label="New Job"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/jobs/create' as any)}
-                delay={120}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="documents"
-                label="Forms"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/forms' as any)}
-                delay={160}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="shield-checkmark"
-                label="Gas Cert"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/cp12' as any)}
-                delay={200}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="hammer"
-                label="Tools"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/toolbox' as any)}
-                delay={240}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="receipt"
-                label="Invoice"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/invoice' as any)}
-                delay={280}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="document-text"
-                label="Quote"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/quote' as any)}
-                delay={320}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="create"
-                label="Notes"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/notes' as any)}
-                delay={360}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="person-add"
-                label="Client"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/customers/add' as any)}
-                delay={360}
-                isDark={isDark}
-                theme={theme}
-              />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
+              <QuickAction icon="add-circle" label="New Job" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/jobs/create' as any)} delay={100} isDark={isDark} theme={theme} />
+              <QuickAction icon="shield-checkmark" label="Certificates" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/forms' as any)} delay={120} isDark={isDark} theme={theme} />
+              <QuickAction icon="receipt" label="Invoice" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/invoice' as any)} delay={140} isDark={isDark} theme={theme} />
+              <QuickAction icon="document-text" label="Quote" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/quote' as any)} delay={160} isDark={isDark} theme={theme} />
             </ScrollView>
           </Animated.View>
         ) : (
-          <Animated.View entering={FadeInDown.delay(100).springify()}>
+          <Animated.View entering={FadeInDown.delay(80).springify()} style={{marginBottom: 12}}>
             <Text style={[s.sectionLabel, {color: theme.text.title}]}>Quick Actions</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap: 0}}>
-              <QuickAction
-                icon="list"
-                label="Schedule"
-                backgroundColor="#FFFFFF"
-                iconColor="#111111"
-                onPress={() => router.push('/(app)/jobs' as any)}
-                delay={120}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="calendar"
-                label="Calendar"
-                backgroundColor="#FFFFFF"
-                iconColor="#255FCE"
-                onPress={() => router.push('/(app)/calendar' as any)}
-                delay={160}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="document-text"
-                label="Forms"
-                backgroundColor="#FFFFFF"
-                iconColor="#059669"
-                onPress={() => router.push('/(app)/forms' as any)}
-                delay={200}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="flame"
-                label="Gas Cert"
-                backgroundColor="#FFFFFF"
-                iconColor="#D97706"
-                onPress={() => router.push('/(app)/cp12' as any)}
-                delay={240}
-                isDark={isDark}
-                theme={theme}
-              />
-              <QuickAction
-                icon="hammer"
-                label="Tools"
-                backgroundColor="#FFFFFF"
-                iconColor="#0369A1"
-                onPress={() => router.push('/(app)/toolbox')}
-                delay={280}
-                isDark={isDark}
-                theme={theme}
-              />
+              <QuickAction icon="list" label="Schedule" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/jobs' as any)} delay={100} isDark={isDark} theme={theme} />
+              <QuickAction icon="calendar" label="Calendar" backgroundColor="#FFFFFF" iconColor="#255FCE" onPress={() => router.push('/(app)/calendar' as any)} delay={120} isDark={isDark} theme={theme} />
+              <QuickAction icon="shield-checkmark" label="Certificates" backgroundColor="#FFFFFF" iconColor="#059669" onPress={() => router.push('/(app)/forms' as any)} delay={140} isDark={isDark} theme={theme} />
+              <QuickAction icon="hammer" label="Tools" backgroundColor="#FFFFFF" iconColor="#0369A1" onPress={() => router.push('/(app)/toolbox')} delay={160} isDark={isDark} theme={theme} />
             </ScrollView>
           </Animated.View>
         )}
@@ -995,8 +1004,8 @@ export default function DashboardScreen() {
           <Animated.View entering={FadeInDown.delay(280).duration(400)} style={{marginTop: 16, marginBottom: 20}}>
             <View style={s.sectionHeaderRow}>
               <Text style={[s.sectionLabel, {color: theme.text.title, marginBottom: 0}]}>Needs Your Response</Text>
-              <View style={{backgroundColor: '#FF9500' + '22', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2}}>
-                <Text style={{color: '#FF9500', fontSize: 12, fontWeight: '800'}}>{pendingJobs.length}</Text>
+              <View style={{backgroundColor: theme.brand.primary + '22', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2}}>
+                <Text style={{color: theme.brand.primary, fontSize: 12, fontWeight: '800'}}>{pendingJobs.length}</Text>
               </View>
             </View>
             {pendingJobs.map((item) => (
@@ -1010,19 +1019,49 @@ export default function DashboardScreen() {
                   borderRadius: 12,
                   padding: 14,
                   marginBottom: 8,
-                  borderColor: '#FF9500',
-                  backgroundColor: isDark ? 'rgba(255,149,0,0.1)' : '#FFF7ED',
+                  borderColor: theme.brand.primary,
+                  backgroundColor: isDark ? theme.glass.bg : theme.surface.primaryLight,
                 }}
               >
                 <View style={{flex: 1}}>
                   <Text style={{fontSize: 15, fontWeight: '700', color: theme.text.title, marginBottom: 2}}>{item.jobTitle}</Text>
                   {item.address ? <Text style={{fontSize: 12, color: theme.text.muted}}>{item.address}</Text> : null}
                 </View>
-                <View style={{backgroundColor: '#FF9500', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}>
-                  <Text style={{color: '#000', fontSize: 12, fontWeight: '800'}}>Respond</Text>
+                <View style={{backgroundColor: theme.brand.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6}}>
+                  <Text style={{color: theme.text.inverse, fontSize: 12, fontWeight: '800'}}>Respond</Text>
                 </View>
               </TouchableOpacity>
             ))}
+          </Animated.View>
+        )}
+
+        {/* Earlier Today (open jobs scheduled before now) */}
+        {stats.missedJobs.length > 0 && (
+          <Animated.View entering={FadeInDown.delay(300).springify()} style={{marginBottom: 8}}>
+            <View style={s.sectionHeaderRow}>
+              <Text style={[s.sectionLabel, {color: theme.text.title}]}>Earlier Today</Text>
+              <View style={{backgroundColor: '#B45309' + '22', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3}}>
+                <Text style={{color: '#B45309', fontSize: 13, fontWeight: '700'}}>{stats.missedJobs.length}</Text>
+              </View>
+            </View>
+            <Text style={[s.sectionHint, {color: theme.text.muted}]}>Scheduled earlier - not yet completed</Text>
+            {stats.missedJobs.map((job, i) => {
+              const nextStatus = getNextStatus(job.status);
+              const prevStatus = getPrevStatus(job.status);
+              return (
+                <JobTile
+                  key={job.id}
+                  job={job}
+                  isToday
+                  delay={320 + i * 60}
+                  isAdmin={isAdmin}
+                  onAdvanceStatus={() => {if (nextStatus) handleUpdateJobStatus(job.id, nextStatus);}}
+                  onRevertStatus={() => {if (prevStatus) handleUpdateJobStatus(job.id, prevStatus);}}
+                  onDelete={() => handleDeleteJob(job.id)}
+                  onLongPress={isAdmin ? () => openRescheduleModal(job) : undefined}
+                />
+              );
+            })}
           </Animated.View>
         )}
 
@@ -1060,58 +1099,15 @@ export default function DashboardScreen() {
                   onAdvanceStatus={() => {if (nextStatus) handleUpdateJobStatus(job.id, nextStatus);}}
                   onRevertStatus={() => {if (prevStatus) handleUpdateJobStatus(job.id, prevStatus);}}
                   onDelete={() => handleDeleteJob(job.id)}
+                  onLongPress={isAdmin ? () => openRescheduleModal(job) : undefined}
                 />
               );
             })
           )}
         </Animated.View>
 
-        {/* Admin Quick Action Buttons */}
-        {isAdmin && (
-          <Animated.View entering={FadeInDown.delay(420).duration(400)} style={{flexDirection: 'row', gap: 12, marginBottom: 24}}>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                borderWidth: 1,
-                borderRadius: 16,
-                padding: 16,
-                alignItems: 'flex-start',
-                gap: 8,
-                backgroundColor: isDark ? (theme.glass?.bg ?? 'rgba(255,255,255,0.05)') : '#FFFFFF',
-                borderColor: isDark ? (theme.glass?.border ?? 'rgba(255,255,255,0.1)') : 'rgba(0,0,0,0.06)',
-              }}
-              onPress={() => router.push('/(app)/cp12' as any)}
-              activeOpacity={0.85}
-            >
-              <View style={{width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: (theme.brand?.primary ?? '#0066FF') + '18', marginBottom: 4}}>
-                <Ionicons name="document-text-outline" size={26} color={theme.brand?.primary ?? '#0066FF'} />
-              </View>
-              <Text style={{fontSize: 15, fontWeight: '800', lineHeight: 20, color: theme.text.title}}>{'New Gas\nCertificate'}</Text>
-              <Text style={{fontSize: 11, color: theme.text.muted}}>LGSR</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                borderWidth: 1,
-                borderRadius: 16,
-                padding: 16,
-                alignItems: 'flex-start',
-                gap: 8,
-                backgroundColor: isDark ? (theme.glass?.bg ?? 'rgba(255,255,255,0.05)') : '#FFFFFF',
-                borderColor: isDark ? (theme.glass?.border ?? 'rgba(255,255,255,0.1)') : 'rgba(0,0,0,0.06)',
-              }}
-              onPress={() => router.push('/(app)/jobs/create' as any)}
-              activeOpacity={0.85}
-            >
-              <View style={{width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: (theme.brand?.primary ?? '#0066FF') + '18', marginBottom: 4}}>
-                <Ionicons name="briefcase-outline" size={26} color={theme.brand?.primary ?? '#0066FF'} />
-              </View>
-              <Text style={{fontSize: 15, fontWeight: '800', lineHeight: 20, color: theme.text.title}}>{'Create\nNew Job'}</Text>
-              <Text style={{fontSize: 11, color: theme.text.muted}}>Track & assign</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        )}
+        {/* Parts to Order widget */}
+        <PartsToOrderWidget delay={440} />
 
         {stats.upcomingRenewals.length > 0 && (
           <Animated.View entering={FadeInDown.delay(420).springify()}>
@@ -1131,18 +1127,39 @@ export default function DashboardScreen() {
           </Animated.View>
         )}
 
-        {/* Navigation Grid (admin) */}
-        {isAdmin && (
-          <Animated.View entering={FadeInDown.delay(520).springify()}>
-            <Text style={[s.sectionLabel, {marginTop: 8, color: theme.text.title}]}>Navigate</Text>
-            <View style={[s.navGrid, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
-              <NavButton icon="briefcase-outline" label="All Jobs" onPress={() => router.push('/(app)/jobs' as any)} delay={700} isDark={isDark} theme={theme} />
-              <NavButton icon="people-outline" label="Customers" onPress={() => router.push('/(app)/customers' as any)} delay={740} isDark={isDark} theme={theme} />
-              <NavButton icon="person-outline" label="Team" onPress={() => router.push('/(app)/workers' as any)} delay={780} isDark={isDark} theme={theme} />
-              <NavButton icon="documents-outline" label="Documents" onPress={() => router.push('/(app)/documents' as any)} delay={820} isDark={isDark} theme={theme} />
+        {/* Bottom shortcut cards: Tools + Notes */}
+        <Animated.View entering={FadeInDown.delay(540).springify()} style={{marginTop: 12, gap: 10}}>
+          <TouchableOpacity
+            style={[s.bottomCard, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
+            activeOpacity={0.78}
+            onPress={() => router.push('/(app)/toolbox' as any)}
+          >
+            <View style={[s.bottomCardIcon, {backgroundColor: 'rgba(37,99,235,0.10)'}]}>
+              <Ionicons name="hammer" size={22} color={DS.accent} />
             </View>
-          </Animated.View>
-        )}
+            <View style={{flex: 1}}>
+              <Text style={[s.bottomCardTitle, {color: theme.text.title}]}>Tools</Text>
+              <Text style={[s.bottomCardSubtitle, {color: theme.text.muted}]}>Toolbox & calculators</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={theme.text.muted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.bottomCard, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
+            activeOpacity={0.78}
+            onPress={() => router.push('/(app)/notes' as any)}
+          >
+            <View style={[s.bottomCardIcon, {backgroundColor: 'rgba(37,99,235,0.10)'}]}>
+              <Ionicons name="create" size={22} color={DS.accent} />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={[s.bottomCardTitle, {color: theme.text.title}]}>Notes</Text>
+              <Text style={[s.bottomCardSubtitle, {color: theme.text.muted}]}>Quick notes & reminders</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={theme.text.muted} />
+          </TouchableOpacity>
+        </Animated.View>
+
       </ScrollView>
 
       {/* First-run onboarding */}
@@ -1150,6 +1167,100 @@ export default function DashboardScreen() {
         screenKey="dashboard"
         tips={isAdmin ? ADMIN_TIPS : WORKER_TIPS}
       />
+
+      {/* Milestone gift modal — fires when a usage threshold is crossed */}
+      <MilestoneGiftModal
+        visible={!!grantedMilestone}
+        milestone={grantedMilestone}
+        onDismiss={() => setGrantedMilestone(null)}
+      />
+
+      {/* Trial-welcome popup — one-shot on the first dashboard mount after sign-up */}
+      <WelcomeTrialModal
+        visible={showTrialWelcome}
+        daysLeft={trialDaysLeft || 7}
+        onDismiss={() => setShowTrialWelcome(false)}
+      />
+
+      <Modal
+        visible={!!rescheduleJob}
+        transparent
+        animationType="fade"
+        onRequestClose={closeRescheduleModal}
+      >
+        <View style={s.modalBackdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={closeRescheduleModal} />
+          <View style={[s.rescheduleModalCard, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}> 
+            <View style={s.rescheduleHeader}>
+              <View style={{flex: 1, paddingRight: 12}}>
+                <Text style={[s.rescheduleTitle, {color: theme.text.title}]}>Reschedule</Text>
+                <Text style={[s.rescheduleSubtitle, {color: theme.text.muted}]} numberOfLines={2}>
+                  {rescheduleJob?.title || 'Job'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={closeRescheduleModal} style={s.rescheduleCloseBtn} disabled={savingReschedule}>
+                <Ionicons name="close" size={20} color={theme.text.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={s.rescheduleQuickRow}>
+              <TouchableOpacity
+                style={[s.rescheduleQuickBtn, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]}
+                onPress={() => {setReschedulePickerMode('date'); setShowReschedulePicker(true);}}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="calendar-outline" size={16} color={theme.brand.primary} />
+                <Text style={[s.rescheduleQuickLabel, {color: theme.text.title}]}>
+                  {rescheduleDate.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'})}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.rescheduleQuickBtn, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]}
+                onPress={() => {setReschedulePickerMode('time'); setShowReschedulePicker(true);}}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="time-outline" size={16} color={theme.brand.primary} />
+                <Text style={[s.rescheduleQuickLabel, {color: theme.text.title}]}>
+                  {rescheduleDate.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {showReschedulePicker ? (
+              <DateTimePicker
+                value={rescheduleDate}
+                mode={reschedulePickerMode}
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onRescheduleDateChange}
+                themeVariant={isDark ? 'dark' : 'light'}
+              />
+            ) : null}
+
+            <View style={s.rescheduleActions}>
+              <TouchableOpacity
+                style={[s.rescheduleSecondaryBtn, isDark && {borderColor: theme.surface.border}]}
+                onPress={closeRescheduleModal}
+                activeOpacity={0.75}
+                disabled={savingReschedule}
+              >
+                <Text style={[s.rescheduleSecondaryText, {color: theme.text.muted}]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={s.reschedulePrimaryBtn}
+                onPress={handleSaveReschedule}
+                activeOpacity={0.8}
+                disabled={savingReschedule}
+              >
+                {savingReschedule ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={s.reschedulePrimaryText}>Reschedule</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <JobAcceptModal
         jobId={acceptJobId}
@@ -1268,11 +1379,10 @@ const s = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
-  jobBody: {flex: 1, paddingVertical: 19, paddingHorizontal: 18},
-  jobTopRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
-  jobTimeCol: {width: 42, alignItems: 'center' as const, justifyContent: 'center' as const},
-  jobTimeColWide: {width: 74},
-  jobDate: {fontSize: 12, fontWeight: '600', color: UI.text.title, marginBottom: 2},
+  jobBody: {flex: 1, paddingVertical: 16, paddingHorizontal: 16},
+  jobTopRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  jobTimeCol: {width: 58, alignItems: 'center' as const, justifyContent: 'center' as const},
+  jobDate: {fontSize: 11, fontWeight: '600', color: UI.text.title, marginBottom: 2},
   jobTime: {fontSize: 13, fontWeight: '400', color: UI.text.muted},
   jobDivider: {
     width: 1,
@@ -1280,10 +1390,10 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(148,163,184,0.28)',
   },
   jobCopy: {flex: 1},
-  statusPill: {borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4},
-  statusLabel: {fontSize: 11, fontWeight: '700'},
-  jobTileTitle: {fontSize: 16, fontWeight: '700', color: UI.text.title, marginBottom: 4},
-  jobMetaText: {fontSize: 13, color: UI.text.muted, flex: 1, lineHeight: 18},
+  statusPill: {borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3},
+  statusLabel: {fontSize: 10, fontWeight: '700'},
+  jobTileTitle: {fontSize: 15, fontWeight: '700', color: UI.text.title, marginBottom: 2},
+  jobMetaText: {fontSize: 12, color: UI.text.muted, flex: 1, lineHeight: 16},
   jobChevron: {paddingRight: 14},
 
   // Renewals
@@ -1411,4 +1521,101 @@ const s = StyleSheet.create({
   },
   emptyTitle: {fontSize: 16, fontWeight: '700', color: UI.text.body, marginBottom: 4},
   emptySubtitle: {fontSize: 14, color: UI.text.muted},
+
+  // Bottom shortcut cards
+  bottomCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.12)',
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 1},
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  bottomCardIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomCardTitle: {fontSize: 16, fontWeight: '700', letterSpacing: -0.2},
+  bottomCardSubtitle: {fontSize: 13, marginTop: 2, fontWeight: '500'},
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.42)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  rescheduleModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.18)',
+  },
+  rescheduleHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  rescheduleTitle: {fontSize: 18, fontWeight: '800'},
+  rescheduleSubtitle: {fontSize: 13, marginTop: 4, lineHeight: 18},
+  rescheduleCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rescheduleQuickRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  rescheduleQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.14)',
+  },
+  rescheduleQuickLabel: {fontSize: 14, fontWeight: '700'},
+  rescheduleActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  rescheduleSecondaryBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.2)',
+  },
+  rescheduleSecondaryText: {fontSize: 14, fontWeight: '700'},
+  reschedulePrimaryBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    paddingVertical: 14,
+    backgroundColor: UI.brand.primary,
+  },
+  reschedulePrimaryText: {fontSize: 14, fontWeight: '800', color: '#FFFFFF'},
 });

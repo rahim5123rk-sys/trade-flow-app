@@ -16,7 +16,7 @@ import {useOfflineMode} from '../../../../src/context/OfflineContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {useWarningNotice} from '../../../../src/context/WarningNoticeContext';
 import {sanitizeRecipients} from '../../../../src/services/email';
-import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference} from '../../../../src/services/formDocumentService';
+import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference, previewFormDocument} from '../../../../src/services/formDocumentService';
 import {WarningNoticePdfData} from '../../../../src/services/warningNoticePdfGenerator';
 import {formatGBDate, parseGBDate} from '../../../../src/utils/dates';
 
@@ -29,7 +29,7 @@ export default function WarningNoticeReviewSignScreen() {
   const {userProfile} = useAuth();
   const {offlineModeEnabled} = useOfflineMode();
   const {customerForm, propertyAddress, propertyAddressLine1, propertyAddressLine2, propertyCity, propertyPostCode, appliances, finalInfo, issueDate, setIssueDate, customerSignature, setCustomerSignature, certRef, setCertRef, resetWarningNotice, editingDocumentId} = useWarningNotice();
-  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view'>(null);
+  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view' | 'preview'>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showSigPad, setShowSigPad] = useState(false);
   const [additionalSendEmails, setAdditionalSendEmails] = useState<string[]>([]);
@@ -44,6 +44,17 @@ export default function WarningNoticeReviewSignScreen() {
   const customerAddress = buildCustomerAddress(customerForm);
   const pdfData: WarningNoticePdfData = {customerName: customerForm.customerName || '', customerCompany: customerForm.customerCompany || '', customerAddress, customerEmail: customerForm.email || '', customerPhone: customerForm.phone || '', propertyAddress, appliances, finalInfo, issueDate, customerSignature, certRef};
   const customerSnapshot = buildCustomerSnapshot(customerForm);
+
+  const handlePreview = async () => {
+    if (!userProfile?.company_id) return Alert.alert('Error', 'Company profile not found.');
+    if (!canSubmit) return Alert.alert('Missing Details', 'Complete the appliance details before previewing.');
+    setProcessingAction('preview');
+    try {
+      await previewFormDocument({config: {kind: 'warning_notice', documentType: 'warning_notice', label: 'Warning Notice'}, companyId: userProfile.company_id, userId: userProfile.id, certRef, pdfData});
+    } catch (error: any) {
+      Alert.alert('Error', error?.message || 'Failed to generate preview.');
+    } finally {setProcessingAction(null);}
+  };
 
   const handleComplete = async (action: 'save' | 'email' | 'view') => {
     if (!userProfile?.company_id) return Alert.alert('Error', 'Company profile not found.');
@@ -130,13 +141,13 @@ export default function WarningNoticeReviewSignScreen() {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={[styles.viewBtn, !!processingAction && {opacity: 0.6}]} activeOpacity={0.85} onPress={() => handleComplete('view')} disabled={!!processingAction}>
-        {processingAction === 'view' ? (
+      <TouchableOpacity style={[styles.viewBtn, !!processingAction && {opacity: 0.6}]} activeOpacity={0.85} onPress={handlePreview} disabled={!!processingAction}>
+        {processingAction === 'preview' ? (
           <ActivityIndicator color={UI.brand.primary} size="small" />
         ) : (
           <>
-            <Ionicons name="document-text-outline" size={18} color={UI.brand.primary} />
-            <Text style={styles.viewBtnText}>View Certificate</Text>
+            <Ionicons name="eye-outline" size={18} color={UI.brand.primary} />
+            <Text style={styles.viewBtnText}>Preview PDF (before saving)</Text>
           </>
         )}
       </TouchableOpacity>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "GasPilot",
     "slug": "trade-flow-app",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -17,14 +17,18 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.reezy95.gaspilot",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "NSCameraUsageDescription": "GasPilot needs camera access to take photos of completed work for job records.",
         "NSPhotoLibraryUsageDescription": "GasPilot needs photo library access to attach existing photos to job records.",
         "NSContactsUsageDescription": "GasPilot can import customer details from your contacts to save you typing.",
         "NSCalendarsUsageDescription": "GasPilot can sync your scheduled jobs to your iOS Calendar so you never miss an appointment.",
         "NSBluetoothAlwaysUsageDescription": "GasPilot connects to TPI gas analysers via Bluetooth to automatically capture flue gas readings.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "SKAdNetworkItems": [
+          { "SKAdNetworkIdentifier": "v9wttpbfk9.skadnetwork" },
+          { "SKAdNetworkIdentifier": "n38lu8286q.skadnetwork" }
+        ]
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -33,19 +37,27 @@
         "NSPrivacyAccessedAPITypes": [
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
-            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
           },
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           },
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
-            "NSPrivacyAccessedAPITypeReasons": ["E174.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1"
+            ]
           },
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
-            "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
           }
         ]
       }
@@ -64,8 +76,7 @@
         "android.permission.READ_CALENDAR",
         "android.permission.WRITE_CALENDAR",
         "android.permission.BLUETOOTH_SCAN",
-        "android.permission.BLUETOOTH_CONNECT",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.BLUETOOTH_CONNECT"
       ]
     },
     "web": {
@@ -76,14 +87,21 @@
       "expo-router",
       "expo-updates",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "GasPilot uses the camera to scan appliance serial numbers (barcode or photo) so you don't have to type them."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/splash-lockup.png",
+          "imageWidth": 260,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#F8F9FA",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#000000",
+            "image": "./assets/images/splash-lockup-dark.png"
           }
         }
       ],
@@ -91,7 +109,19 @@
       "expo-secure-store",
       "expo-calendar",
       "react-native-bottom-tabs",
-      "react-native-ble-plx"
+      "react-native-ble-plx",
+      [
+        "react-native-fbsdk-next",
+        {
+          "appID": "2185870558902128",
+          "clientToken": "203cd5c64c34f51b510d5d0f463d675c",
+          "displayName": "GasPilot",
+          "scheme": "fb2185870558902128",
+          "isAutoInitEnabled": true,
+          "autoLogAppEventsEnabled": true,
+          "advertiserIDCollectionEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

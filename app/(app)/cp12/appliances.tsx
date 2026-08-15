@@ -22,6 +22,7 @@ import Animated, {FadeIn, FadeInDown, FadeInUp} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AutocompleteSuggestions} from '../../../components/forms/AutocompleteInput';
 import {FgaReadingsGroup} from '../../../components/forms/FgaReadingsGroup';
+import SerialScanButton from '../../../components/SerialScanButton';
 import {UI} from '../../../constants/theme';
 import {useCP12} from '../../../src/context/CP12Context';
 import {useAppTheme} from '../../../src/context/ThemeContext';
@@ -386,7 +387,14 @@ export default function AppliancesScreen() {
               <FormInput label="Model" value={form.model} onChange={(v) => updateField('model', v)} placeholder="e.g. Greenstar 30i" />
               <FormInput label="Type" value={form.type} onChange={(v) => {updateField('type', v); setShowTypeSuggestions(true);}} placeholder="e.g. Boiler" />
               <AutocompleteSuggestions value={form.type} suggestions={[...APPLIANCE_TYPES]} visible={showTypeSuggestions} onSelect={(v) => {updateField('type', v); setShowTypeSuggestions(false);}} />
-              <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" />
+              <View style={{flexDirection: 'row', alignItems: 'flex-end', gap: 8}}>
+                <View style={{flex: 1}}>
+                  <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" />
+                </View>
+                <View style={{paddingBottom: 2}}>
+                  <SerialScanButton onResult={(v) => updateField('serialNumber', v)} />
+                </View>
+              </View>
               <FormInput label="GC Number" value={form.gcNumber} onChange={(v) => updateField('gcNumber', v)} placeholder="GC number" />
 
               <DropdownSelector

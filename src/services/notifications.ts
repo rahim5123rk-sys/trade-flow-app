@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import { supabase } from '../config/supabase';
 
 const JOB_REMINDER_TYPE = 'job_reminder';
+const INVOICE_OVERDUE_TYPE = 'invoice_overdue';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -216,6 +217,65 @@ export async function scheduleJobReminders(
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: jobDate,
+    },
+  });
+}
+
+// ─── Invoice overdue reminder (local, this device) ──────────────
+
+/** Cancel any pending overdue reminder for a specific invoice. */
+export async function cancelInvoiceOverdueReminder(documentId: string): Promise<void> {
+  if (!documentId) return;
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  const matching = scheduled.filter((entry) => {
+    const data = entry.content.data as Record<string, any> | undefined;
+    return data?.type === INVOICE_OVERDUE_TYPE && data?.documentId === documentId;
+  });
+  await Promise.all(
+    matching.map((entry) => Notifications.cancelScheduledNotificationAsync(entry.identifier)),
+  );
+}
+
+/**
+ * Schedule a local notification for the day AFTER an invoice's due date, so the
+ * engineer is reminded on this device once the payment period elapses. Re-runs
+ * safely: it cancels any existing reminder for the invoice first. Pass a Paid
+ * status (or a past/absent due date) to simply clear the reminder.
+ */
+export async function scheduleInvoiceOverdueReminder(params: {
+  documentId: string;
+  invoiceRef: string;
+  customerName?: string;
+  dueDateMs: number | null;
+  isPaid?: boolean;
+}): Promise<void> {
+  const { documentId, invoiceRef, customerName, dueDateMs, isPaid } = params;
+  if (!documentId) return;
+
+  // Always clear the previous reminder before (maybe) rescheduling.
+  await cancelInvoiceOverdueReminder(documentId);
+
+  if (isPaid || !dueDateMs) return;
+
+  const hasPermission = await ensureNotificationPermissions();
+  if (!hasPermission) return;
+
+  // Fire at 09:00 the day after the due date.
+  const fireDate = new Date(dueDateMs);
+  fireDate.setDate(fireDate.getDate() + 1);
+  fireDate.setHours(9, 0, 0, 0);
+  if (fireDate <= new Date()) return;
+
+  const who = customerName?.trim() ? ` to ${customerName.trim()}` : '';
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Invoice overdue',
+      body: `Invoice ${invoiceRef}${who} is now overdue.`,
+      data: { type: INVOICE_OVERDUE_TYPE, documentId },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: fireDate,
     },
   });
 }

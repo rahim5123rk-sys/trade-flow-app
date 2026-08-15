@@ -22,7 +22,9 @@ import {
 import Animated, {FadeIn, FadeInDown, FadeInUp} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AutocompleteSuggestions} from '../../../../components/forms/AutocompleteInput';
+import SerialScanButton from '../../../../components/SerialScanButton';
 import {FgaReadingsGroup} from '../../../../components/forms/FgaReadingsGroup';
+import {TightnessTestStopwatch} from '../../../../components/forms/TightnessTestStopwatch';
 import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {UI} from '../../../../constants/theme';
 import {useServiceRecord} from '../../../../src/context/ServiceRecordContext';
@@ -323,7 +325,14 @@ export default function ServiceScreen() {
             <FormInput label="Make" value={form.make} onChange={(v) => {updateField('make', v); setShowMakeSuggestions(true);}} placeholder="e.g. Worcester" />
             <AutocompleteSuggestions value={form.make} suggestions={getBrandsForCategory(form.category)} visible={showMakeSuggestions} onSelect={(v) => {updateField('make', v); setShowMakeSuggestions(false);}} />
             <FormInput label="Model" value={form.model} onChange={(v) => updateField('model', v)} placeholder="e.g. Greenstar 30i" />
-            <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" />
+            <View style={{flexDirection: 'row', alignItems: 'flex-end', gap: 8}}>
+              <View style={{flex: 1}}>
+                <FormInput label="Serial Number" value={form.serialNumber} onChange={(v) => updateField('serialNumber', v)} placeholder="Serial number" />
+              </View>
+              <View style={{paddingBottom: 2}}>
+                <SerialScanButton onResult={(v) => updateField('serialNumber', v)} />
+              </View>
+            </View>
             <FormInput label="GC Number" value={form.gcNumber} onChange={(v) => updateField('gcNumber', v)} placeholder="GC number" />
 
             {showBoilerFields && (
@@ -547,6 +556,7 @@ export default function ServiceScreen() {
                   value={finalInfo[key] as string}
                   onSelect={(v) => updateFinal(key, v as any)}
                 />
+                {key === 'tightnessTestPerformed' && <TightnessTestStopwatch />}
               </View>
             ))}
 

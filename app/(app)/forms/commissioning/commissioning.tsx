@@ -4,11 +4,13 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Input} from '../../../../components/Input';
+import SerialScanButton from '../../../../components/SerialScanButton';
 import {AutocompleteInput} from '../../../../components/forms/AutocompleteInput';
 import {FgaReadingsGroup} from '../../../../components/forms/FgaReadingsGroup';
 import {FormHeader} from '../../../../components/forms/FormHeader';
 import {FormStepIndicator} from '../../../../components/forms/FormStepIndicator';
 import {ChoiceChips, DropdownField, FormSection, TextAreaField} from '../../../../components/forms/GasFormFields';
+import {TightnessTestStopwatch} from '../../../../components/forms/TightnessTestStopwatch';
 import {Button} from '../../../../components/ui/Button';
 import {useCommissioning} from '../../../../src/context/CommissioningContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
@@ -113,7 +115,10 @@ export default function CommissioningStepScreen() {
               <View style={{flex: 1}}><Input label="Model" value={form.model} onChangeText={(value) => updateField('model', value)} placeholder="Model" /></View>
             </View>
             <View style={styles.row}>
-              <View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} placeholder="Serial number" /></View>
+              <View style={{flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 6}}>
+                <View style={{flex: 1}}><Input label="Serial number" value={form.serialNumber} onChangeText={(value) => updateField('serialNumber', value)} placeholder="Serial number" /></View>
+                <View style={{paddingBottom: 2}}><SerialScanButton onResult={(v) => updateField('serialNumber', v)} /></View>
+              </View>
               <View style={{flex: 1}}><Input label="GC number" value={form.gcNumber} onChangeText={(value) => updateField('gcNumber', value)} placeholder="GC number" /></View>
             </View>
             {showBoilerFields ? <DropdownField label="Boiler type" value={form.boilerType} options={[...BOILER_TYPES]} onChange={(value) => updateField('boilerType', value as BoilerType)} /> : null}
@@ -160,6 +165,7 @@ export default function CommissioningStepScreen() {
           <FormSection title="Final Outcome">
             <ChoiceChips label="Appliance condition" value={form.applianceCondition} options={SAFE_UNSAFE} onChange={(value) => updateField('applianceCondition', value as SafeUnsafe)} />
             <ChoiceChips label="Tightness test performed" value={finalInfo.tightnessTestPerformed} options={YES_NO_NA} onChange={(value) => updateFinal('tightnessTestPerformed', value as YesNoNA)} />
+            <TightnessTestStopwatch />
             <ChoiceChips label="Emergency control accessible" value={finalInfo.emergencyControlAccessible} options={YES_NO_NA} onChange={(value) => updateFinal('emergencyControlAccessible', value as YesNoNA)} />
             <ChoiceChips label="Pipework condition satisfactory" value={finalInfo.pipeworkCondition} options={YES_NO_NA} onChange={(value) => updateFinal('pipeworkCondition', value as YesNoNA)} />
             <ChoiceChips label="Meter installation satisfactory" value={finalInfo.meterInstallationSatisfactory} options={YES_NO_NA} onChange={(value) => updateFinal('meterInstallationSatisfactory', value as YesNoNA)} />

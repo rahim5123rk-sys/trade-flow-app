@@ -26,11 +26,13 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   buildCustomerInsert,
   buildCustomerSnapshot,
+  buildJobAddressPayload,
   CustomerFormData,
   CustomerSelector,
   EMPTY_CUSTOMER_FORM,
   getJobAddress,
   prefillFromJob,
+  resolveSameAsBilling,
 } from '../../components/CustomerSelector';
 import ConfettiBurst from '../../components/ConfettiBurst';
 import {upsertSiteAddress} from '../../components/forms';
@@ -38,7 +40,7 @@ import {GlassIconButton} from '../../components/GlassIconButton';
 import ProPaywallModal from '../../components/ProPaywallModal';
 import RichTextLineInput from '../../components/RichTextLineInput';
 import {UI} from '../../constants/theme';
-import {DS} from '../../constants/designSystem';
+import {DS, secondaryColors, tabular} from '../../constants/designSystem';
 import {supabase} from '../../src/config/supabase';
 import {useAuth} from '../../src/context/AuthContext';
 import {useSubscription} from '../../src/context/SubscriptionContext';
@@ -52,6 +54,23 @@ import {
 } from '../../src/services/DocumentGenerator';
 import {sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/email';
 import {getNextInvoiceReference} from '../../src/services/formDocumentService';
+import {scheduleInvoiceOverdueReminder} from '../../src/services/notifications';
+
+// Parse the human due-date string ("1 August 2026") stored in expiry_date into
+// epoch ms. Returns null when it can't be parsed (reminder is then skipped).
+const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+function parseDueDateMs(value: string): number | null {
+  if (!value?.trim()) return null;
+  const m = value.trim().toLowerCase().match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/);
+  if (m) {
+    const day = parseInt(m[1], 10);
+    const month = MONTHS.indexOf(m[2]);
+    const year = parseInt(m[3], 10);
+    if (month >= 0) return new Date(year, month, day).getTime();
+  }
+  const fallback = Date.parse(value);
+  return Number.isNaN(fallback) ? null : fallback;
+}
 
 // ─── Design tokens ──────────────────────────────────────────────────
 const GLASS_BG =
@@ -157,7 +176,7 @@ export default function CreateInvoiceScreen() {
             postCode: snap.postal_code || '',
             phone: snap.phone || '',
             email: snap.email || '',
-            sameAsBilling: !(jobAddr?.address_line_1),
+            sameAsBilling: resolveSameAsBilling(jobAddr, snap),
             jobAddressLine1: jobAddr?.address_line_1 || '',
             jobAddressLine2: jobAddr?.address_line_2 || '',
             jobCity: jobAddr?.city || '',
@@ -288,6 +307,48 @@ export default function CreateInvoiceScreen() {
     return {snapshot, jobAddr, today};
   };
 
+  // DocumentData for PDF generation / preview, built from the current (possibly
+  // unsaved) form state. Shared by generate, email and preview paths.
+  const buildInvoiceDocData = (statusOverride?: string): DocumentData => {
+    const {jobAddr, today} = buildDocData();
+    return {
+      type: 'invoice',
+      number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
+      reference: invoiceNumber || undefined,
+      date: today,
+      expiryDate: dueDate || today,
+      status: statusOverride ?? (editingDocId ? (originalStatus || 'Unpaid') : 'Unpaid'),
+      customerName: customerForm.customerName,
+      customerCompany: customerForm.customerCompany || undefined,
+      customerAddress1: customerForm.addressLine1,
+      customerAddress2: customerForm.addressLine2 || undefined,
+      customerCity: customerForm.city,
+      customerPostcode: customerForm.postCode,
+      customerEmail: customerForm.email || undefined,
+      customerPhone: customerForm.phone || undefined,
+      jobAddress1: jobAddr.jobAddress1,
+      jobAddress2: jobAddr.jobAddress2 || undefined,
+      jobCity: jobAddr.jobCity,
+      jobPostcode: jobAddr.jobPostcode,
+      items,
+      discountPercent: parseFloat(discountPercent) || 0,
+      partialPayment: 0,
+      notes: notes || undefined,
+      paymentInfo: paymentInfo || undefined,
+    };
+  };
+
+  // ─── Preview PDF (no save, no reference burn) ─────────────────
+  const handlePreviewPdf = async () => {
+    if (!userProfile?.company_id) return;
+    if (!validate()) return;
+    try {
+      await generateDocument(buildInvoiceDocData(), userProfile.company_id, 'preview');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to generate preview.');
+    }
+  };
+
   // ─── Save (shared for draft & generate) ──────────────────────
   const saveDocument = async (status: string): Promise<string | null> => {
     if (!userProfile?.company_id) return null;
@@ -335,12 +396,7 @@ export default function CreateInvoiceScreen() {
         customer_id: finalCustomerId,
         customer_snapshot: snapshot,
         job_id: jobId || null,
-        job_address: {
-          address_line_1: jobAddr.jobAddress1,
-          address_line_2: jobAddr.jobAddress2 || null,
-          city: jobAddr.jobCity,
-          postcode: jobAddr.jobPostcode,
-        },
+        job_address: buildJobAddressPayload(customerForm),
         items,
         subtotal,
         discount_percent: parseFloat(discountPercent) || 0,
@@ -389,6 +445,18 @@ export default function CreateInvoiceScreen() {
         });
       }
 
+      // Schedule (or clear) a local "invoice overdue" reminder on this device.
+      if (resultDocId) {
+        const dueMs = parseDueDateMs(dueDate);
+        void scheduleInvoiceOverdueReminder({
+          documentId: resultDocId,
+          invoiceRef: finalInvoiceRef,
+          customerName: customerForm.customerName,
+          dueDateMs: dueMs,
+          isPaid: docPayload.status === 'Paid',
+        });
+      }
+
       const msg = editingDocId ? 'Invoice updated.' : 'Invoice saved.';
       if (editingDocId) {
         Alert.alert('Saved', msg, [
@@ -418,33 +486,7 @@ export default function CreateInvoiceScreen() {
     // Generate PDF after save
     try {
       if (!userProfile?.company_id) return;
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'invoice',
-        number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
-        reference: invoiceNumber || undefined,
-        date: today,
-        expiryDate: dueDate || today,
-        status: editingDocId ? (originalStatus || 'Unpaid') : 'Unpaid',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-        paymentInfo: paymentInfo || undefined,
-      };
-      await generateDocument(docData, userProfile.company_id);
+      await generateDocument(buildInvoiceDocData(), userProfile.company_id);
     } catch {
       // PDF generation is optional - save already succeeded
     }
@@ -475,31 +517,7 @@ export default function CreateInvoiceScreen() {
 
       // Build PDF data
       const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'invoice',
-        number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
-        reference: invoiceNumber || undefined,
-        date: today,
-        expiryDate: dueDate || today,
-        status: 'Sent',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-        paymentInfo: paymentInfo || undefined,
-      };
+      const docData = buildInvoiceDocData('Sent');
 
       const pdfBase64 = await generateDocumentBase64(docData, userProfile.company_id);
 
@@ -550,32 +568,7 @@ export default function CreateInvoiceScreen() {
     if (!userProfile?.company_id) return;
     setViewingPdf(true);
     try {
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'invoice',
-        number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
-        reference: invoiceNumber || undefined,
-        date: today,
-        expiryDate: dueDate || today,
-        status: originalStatus || 'Draft',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-        paymentInfo: paymentInfo || undefined,
-      };
+      const docData = buildInvoiceDocData(originalStatus || 'Draft');
       const pdfUrl = await generateDocumentUrl(docData, userProfile.company_id);
       await WebBrowser.openBrowserAsync(pdfUrl);
     } catch (e: any) {
@@ -590,32 +583,7 @@ export default function CreateInvoiceScreen() {
     if (!userProfile?.company_id) return;
     setViewingPdf(true);
     try {
-      const {jobAddr, today} = buildDocData();
-      const docData: DocumentData = {
-        type: 'invoice',
-        number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
-        reference: invoiceNumber || undefined,
-        date: today,
-        expiryDate: dueDate || today,
-        status: originalStatus || 'Draft',
-        customerName: customerForm.customerName,
-        customerCompany: customerForm.customerCompany || undefined,
-        customerAddress1: customerForm.addressLine1,
-        customerAddress2: customerForm.addressLine2 || undefined,
-        customerCity: customerForm.city,
-        customerPostcode: customerForm.postCode,
-        customerEmail: customerForm.email || undefined,
-        customerPhone: customerForm.phone || undefined,
-        jobAddress1: jobAddr.jobAddress1,
-        jobAddress2: jobAddr.jobAddress2 || undefined,
-        jobCity: jobAddr.jobCity,
-        jobPostcode: jobAddr.jobPostcode,
-        items,
-        discountPercent: parseFloat(discountPercent) || 0,
-        partialPayment: 0,
-        notes: notes || undefined,
-        paymentInfo: paymentInfo || undefined,
-      };
+      const docData = buildInvoiceDocData(originalStatus || 'Draft');
       await generateDocument(docData, userProfile.company_id, 'share');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to share PDF.');
@@ -971,7 +939,7 @@ export default function CreateInvoiceScreen() {
           <View style={st.stickyTopRow}>
             <View>
               <Text style={[st.stickyTotalLabel, isDark && {color: theme.text.muted}]}>Total</Text>
-              <Text style={[st.stickyTotalValue, isDark && {color: theme.text.title}]}>{fmtCurrency(total)}</Text>
+              <Text style={[st.stickyTotalValue, tabular, isDark && {color: theme.text.title}]}>{fmtCurrency(total)}</Text>
             </View>
             <TouchableOpacity
               style={st.stickyPrimary}
@@ -991,6 +959,10 @@ export default function CreateInvoiceScreen() {
           </View>
 
           <View style={st.stickySecondaryRow}>
+            <TouchableOpacity style={st.stickySecondary} onPress={handlePreviewPdf} disabled={saving || generating || emailing} activeOpacity={0.85}>
+              <Ionicons name="eye-outline" size={16} color={DS.secondaryText} />
+              <Text style={st.stickySecondaryText}>Preview</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={st.stickySecondary} onPress={handleSaveDraft} disabled={saving || generating || emailing} activeOpacity={0.85}>
               {saving ? (
                 <ActivityIndicator color={DS.secondaryText} size="small" />

@@ -116,7 +116,7 @@ export default function ServiceRecordReviewSign() {
     editingDocumentId,
   } = useServiceRecord();
 
-  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view'>(null);
+  const [processingAction, setProcessingAction] = useState<null | 'save' | 'email' | 'view' | 'preview'>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showNextDatePicker, setShowNextDatePicker] = useState(false);
   const [showSigPad, setShowSigPad] = useState(false);
@@ -163,7 +163,8 @@ export default function ServiceRecordReviewSign() {
     return data;
   };
 
-  const createDocument = async (reference: string) => {
+  // Assemble locked payload + snapshot from current form state, no persistence.
+  const buildServiceRecordPayload = async (reference: string) => {
     if (!userProfile?.company_id) throw new Error('Company profile not found.');
 
     const pdfData: ServiceRecordPdfData = {
@@ -195,6 +196,14 @@ export default function ServiceRecordReviewSign() {
       email: customerForm.email || null,
       address: [customerForm.addressLine1, customerForm.addressLine2, customerForm.city, customerForm.postCode].filter(Boolean).join(', '),
     };
+
+    return {lockedPayload, customerSnapshot};
+  };
+
+  const createDocument = async (reference: string) => {
+    if (!userProfile?.company_id) throw new Error('Company profile not found.');
+
+    const {lockedPayload, customerSnapshot} = await buildServiceRecordPayload(reference);
 
     if (editingDocumentId) {
       const payloadToSave = oneTimeEmails.length > 0
@@ -260,6 +269,23 @@ export default function ServiceRecordReviewSign() {
     return {lockedPayload, documentId: insertedRows?.[0]?.id as string};
   };
 
+  const handlePreview = async () => {
+    if (!userProfile?.company_id) {
+      Alert.alert('Error', 'Company profile not found.');
+      return;
+    }
+    setProcessingAction('preview');
+    try {
+      const previewRef = certRef || 'PREVIEW';
+      const {lockedPayload} = await buildServiceRecordPayload(previewRef);
+      await generateServiceRecordPdfFromPayload(lockedPayload, 'view', userProfile.company_id, previewRef);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to generate preview.');
+    } finally {
+      setProcessingAction(null);
+    }
+  };
+
   const handleComplete = async (action: 'save' | 'email' | 'view') => {
     if (!userProfile?.company_id) {
       Alert.alert('Error', 'Company profile not found.');
@@ -292,7 +318,7 @@ export default function ServiceRecordReviewSign() {
               .from('customers')
               .insert({
                 company_id: userProfile.company_id,
-                name: customerForm.customerName || 'Customer',
+                name: customerForm.customerName || '',
                 company_name: customerForm.customerCompany || null,
                 address_line_1: customerForm.addressLine1 || null,
                 address_line_2: customerForm.addressLine2 || null,
@@ -307,7 +333,7 @@ export default function ServiceRecordReviewSign() {
             if (inserted?.id && documentId) {
               await supabase.from('documents').update({customer_id: inserted.id}).eq('id', documentId);
             }
-          } catch { /* silently fail — customer snapshot is already saved */}
+          } catch { /* silently fail - customer snapshot is already saved */}
         })();
       }
 
@@ -578,15 +604,15 @@ export default function ServiceRecordReviewSign() {
         <TouchableOpacity
           style={[s.viewBtn, !!processingAction && {opacity: 0.6}]}
           activeOpacity={0.85}
-          onPress={() => handleComplete('view')}
+          onPress={handlePreview}
           disabled={!!processingAction}
         >
-          {processingAction === 'view' ? (
+          {processingAction === 'preview' ? (
             <ActivityIndicator color={ACCENT} size="small" />
           ) : (
             <>
-              <Ionicons name="document-text-outline" size={18} color={ACCENT} />
-              <Text style={[s.viewText, {color: ACCENT}]}>View Service Record</Text>
+              <Ionicons name="eye-outline" size={18} color={ACCENT} />
+              <Text style={[s.viewText, {color: ACCENT}]}>Preview PDF (before saving)</Text>
             </>
           )}
         </TouchableOpacity>

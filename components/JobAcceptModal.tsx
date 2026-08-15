@@ -74,7 +74,7 @@ export default function JobAcceptModal({ jobId, visible, onDismiss }: Props) {
       .maybeSingle();
 
     if (!acceptance) {
-      // No row exists — create one so accept/decline can work
+      // No row exists - create one so accept/decline can work
       const { error: upsertError } = await supabase
         .from('job_acceptance')
         .upsert(
@@ -134,7 +134,7 @@ export default function JobAcceptModal({ jobId, visible, onDismiss }: Props) {
             return;
           }
 
-          // Notify admin (best-effort — don't block UI on failure)
+          // Notify admin (best-effort - don't block UI on failure)
           try {
             const { data: { session } } = await supabase.auth.getSession();
             await fetch(
@@ -181,8 +181,8 @@ export default function JobAcceptModal({ jobId, visible, onDismiss }: Props) {
         >
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: isDark ? theme.surface.border : '#F0F0F0' }]}>
-            <View style={[styles.pill, { backgroundColor: '#FF9500' + '22' }]}>
-              <Text style={[styles.pillText, { color: '#FF9500' }]}>JOB ASSIGNED TO YOU</Text>
+            <View style={[styles.pill, { backgroundColor: theme.brand.primary + '22' }]}>
+              <Text style={[styles.pillText, { color: theme.brand.primary }]}>JOB ASSIGNED TO YOU</Text>
             </View>
             <TouchableOpacity onPress={onDismiss} style={styles.closeBtn}>
               <Ionicons name="close" size={22} color={theme.text.muted} />
