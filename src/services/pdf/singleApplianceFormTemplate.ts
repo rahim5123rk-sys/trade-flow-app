@@ -46,7 +46,7 @@ interface BuildSingleApplianceFormHtmlArgs {
 const renderRows = (rows: DetailRow[]) => rows.map((row) => `
   <tr>
     <td class="label-cell">${esc(row.label)}</td>
-    <td class="value-cell">${esc(row.value || '—')}</td>
+    <td class="value-cell">${esc(row.value || '-')}</td>
   </tr>
 `).join('');
 
@@ -201,7 +201,7 @@ export function buildSingleApplianceFormHtml({
       const rightRow = right?.rows?.[0] || null;
       return `<tr>
         <td class="label-cell">${esc(leftRow.label)}</td>
-        <td class="value-cell">${esc(leftRow.value || '—')}</td>
+        <td class="value-cell">${esc(leftRow.value || '-')}</td>
         <td class="label-cell">${esc(rightRow?.label || '')}</td>
         <td class="value-cell">${esc(rightRow?.value || '')}</td>
       </tr>`;

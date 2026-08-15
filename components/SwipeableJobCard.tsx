@@ -167,7 +167,7 @@ export function SwipeableJobCard({
     transform: [{translateX: translateX.value}],
   }));
 
-  // Right action (advance) — slides in from left
+  // Right action (advance) - slides in from left
   const rightActionStyle = useAnimatedStyle(() => {
     const progress = interpolate(
       translateX.value, [0, SWIPE_THRESHOLD], [0, 1], Extrapolation.CLAMP,
@@ -180,7 +180,7 @@ export function SwipeableJobCard({
     };
   });
 
-  // Left action (revert/delete) — slides in from right
+  // Left action (revert/delete) - slides in from right
   const leftActionStyle = useAnimatedStyle(() => {
     const progress = interpolate(
       translateX.value, [-SWIPE_THRESHOLD, 0], [1, 0], Extrapolation.CLAMP,
@@ -285,7 +285,7 @@ export function SwipeableJobCard({
 const styles = StyleSheet.create({
   wrapper: {
     position: 'relative',
-    marginBottom: 10,
+    marginBottom: 6,
   },
   actionContainer: {
     ...StyleSheet.absoluteFillObject,

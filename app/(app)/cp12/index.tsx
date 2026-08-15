@@ -31,7 +31,7 @@ import {useCP12} from '../../../src/context/CP12Context';
 import {useSubscription} from '../../../src/context/SubscriptionContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
 
-const STARTER_MONTHLY_CP12_LIMIT = 10;
+const STARTER_MONTHLY_CP12_LIMIT = 20;
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -204,10 +204,6 @@ export default function CP12DetailsScreen() {
   }, [hydrateFromDuplicate, hydrateForEdit]);
 
   const handleNext = () => {
-    if (!tenantAddressLine1.trim() || !tenantCity.trim() || !tenantPostCode.trim()) {
-      Alert.alert('Missing Info', 'Address Line 1, City and Postcode are required.');
-      return;
-    }
     router.push('/(app)/cp12/appliances');
   };
 
@@ -217,7 +213,7 @@ export default function CP12DetailsScreen() {
         visible={showPaywall}
         onDismiss={() => {setShowPaywall(false); router.back();}}
         featureTitle="Unlimited Gas Certificates"
-        featureDescription="You've reached your monthly limit of 10 gas safety certificates on the Starter plan. Upgrade to Pro for unlimited."
+        featureDescription={`You've reached your monthly limit of ${STARTER_MONTHLY_CP12_LIMIT} gas safety certificates on the Starter plan. Upgrade to Pro for unlimited.`}
       />
       <LinearGradient
         colors={theme.gradients.appBackground}

@@ -36,7 +36,7 @@ export type FuelType =
   | 'Bagasse'
   | 'Wood Pellet';
 
-/** All fuel types as an array — used by form dropdowns */
+/** All fuel types as an array - used by form dropdowns */
 export const ALL_FUEL_TYPES: FuelType[] = [
   'Natural Gas',
   'LPG',

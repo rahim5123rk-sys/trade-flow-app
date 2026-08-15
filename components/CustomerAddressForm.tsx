@@ -44,10 +44,9 @@ export function CustomerAddressForm({
 
   return (
     <>
-      {/* Contact name — always shown */}
+      {/* Contact name - always shown */}
       <Input
         label="Contact Name"
-        required
         placeholder="e.g. Sarah Jenkins"
         value={value.customerName}
         onChangeText={(t) => update('customerName', t)}
@@ -71,7 +70,6 @@ export function CustomerAddressForm({
 
           <Input
             label="Address Line 1"
-            required
             placeholder="Street address"
             value={value.addressLine1}
             onChangeText={(t) => update('addressLine1', t)}
@@ -94,7 +92,6 @@ export function CustomerAddressForm({
             />
             <Input
               label="Post Code"
-              required
               placeholder="WR1 1PA"
               value={value.postCode}
               onChangeText={(t) => update('postCode', t)}

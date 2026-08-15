@@ -108,17 +108,12 @@ export default function CustomerDetailScreen() {
   };
 
   const handleUpdate = async () => {
-    if (!formData.customerName.trim() || !formData.addressLine1.trim() || !formData.postCode.trim()) {
-      Alert.alert('Missing Info', 'Name, Address, and Post Code are required.');
-      return;
-    }
-
     const combinedAddress = [
       formData.addressLine1, formData.addressLine2, formData.city, formData.region, formData.postCode
     ].filter(Boolean).join(', ');
 
     const {error} = await supabase.from('customers').update({
-      name: formData.customerName.trim(),
+      name: formData.customerName.trim() || formData.customerCompany.trim(),
       company_name: formData.customerCompany.trim() || null,
       address_line_1: formData.addressLine1.trim(),
       address_line_2: formData.addressLine2.trim() || null,

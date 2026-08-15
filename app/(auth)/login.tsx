@@ -51,7 +51,7 @@ export default function LoginScreen() {
           Alert.alert('Login Failed', msg);
         }
       } else {
-        // Check if there's pending registration data — if so, give AuthContext
+        // Check if there's pending registration data - if so, give AuthContext
         // a moment to complete it before navigating to the dashboard
         const pending =
           (await SecureStore.getItemAsync(PENDING_REGISTRATION_KEY)) ||

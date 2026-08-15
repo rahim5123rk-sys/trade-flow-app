@@ -31,7 +31,7 @@ export default function JobsLayout() {
         }}
       />
 
-      {/* 3. Job Details — custom header, no native bar */}
+      {/* 3. Job Details - custom header, no native bar */}
       <Stack.Screen 
         name="[id]/index" 
         options={{ 

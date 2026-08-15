@@ -4,7 +4,8 @@ import {Platform} from 'react-native';
 import Purchases, {CustomerInfo, LOG_LEVEL, PurchasesOffering, PurchasesPackage} from 'react-native-purchases';
 import {supabase} from '../config/supabase';
 import {useAuth} from './AuthContext';
-import {resolveIsPro, type SupabaseProState} from './subscriptionRules';
+import {resolveIsPro, supabaseSaysProAndNotExpired, type SupabaseProState} from './subscriptionRules';
+import {logMetaPurchase} from '../services/metaAds';
 
 const PRO_CACHE_PREFIX = '@gaspilot_is_pro_cached:';
 
@@ -22,6 +23,10 @@ type SubscriptionContextType = {
   seatTier: SeatTier;
   stripeStatus: string | null;
   currentOffering: PurchasesOffering | null;
+  /** True while the in-app 7-day trial / gift extension is active. */
+  isOnTrial: boolean;
+  /** Days remaining on the in-app trial (0 if not on trial). */
+  trialDaysLeft: number;
   purchasePackage: (pkg: PurchasesPackage) => Promise<void>;
   restorePurchases: () => Promise<void>;
 };
@@ -33,6 +38,8 @@ const SubscriptionContext = createContext<SubscriptionContextType>({
   seatTier: null,
   stripeStatus: null,
   currentOffering: null,
+  isOnTrial: false,
+  trialDaysLeft: 0,
   purchasePackage: async () => { },
   restorePurchases: async () => { },
 });
@@ -61,6 +68,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
   const [seatTier, setSeatTier] = useState<SeatTier>(null);
   const [stripeStatus, setStripeStatus] = useState<string | null>(null);
   const [currentOffering, setCurrentOffering] = useState<PurchasesOffering | null>(null);
+  const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
 
   const userId = session?.user?.id ?? null;
   const proCacheKey = userId ? `${PRO_CACHE_PREFIX}${userId}` : null;
@@ -85,30 +93,61 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
   }, [proCacheKey]);
 
   // Sync admin's RevenueCat state to Supabase so workers see it via their profile.
+  // Active admin overrides take precedence - never overwrite tier/expires for
+  // an override (admin's own row OR any worker row in the company).
+  //
+  // Downgrades are owned by the RevenueCat webhook. The client only writes
+  // upgrades (active 'pro' entitlement present). When RC info lacks an active
+  // entitlement we leave tier/expires alone and just refresh the RC identity,
+  // so a transient empty CustomerInfo (e.g. fresh install before receipt
+  // validation) cannot flip a real Pro user back to 'starter'.
   const syncToSupabase = useCallback(
     async (info: CustomerInfo) => {
       if (!userId) return;
       const active = info.entitlements.active['pro'];
-      const tier = active ? 'pro' : 'starter';
+
+      const {data: self} = await supabase
+        .from('profiles')
+        .select('admin_override, admin_override_expires_at')
+        .eq('id', userId)
+        .maybeSingle();
+      const selfOverrideActive = self?.admin_override && (
+        !self.admin_override_expires_at
+        || new Date(self.admin_override_expires_at as string).getTime() > Date.now()
+      );
+
+      if (!active || selfOverrideActive) {
+        // No confirmed upgrade signal, or this user has an admin override.
+        // Just refresh the RC identity so the webhook can find this profile.
+        await supabase
+          .from('profiles')
+          .update({revenuecat_user_id: info.originalAppUserId})
+          .eq('id', userId);
+        return;
+      }
+
       const subType = getSubscriptionType(info);
-      const expiresAt = subType === 'lifetime' ? null : (active?.expirationDate ?? null);
+      const expiresAt = subType === 'lifetime' ? null : (active.expirationDate ?? null);
 
       await supabase
         .from('profiles')
         .update({
-          subscription_tier: tier,
+          subscription_tier: 'pro',
           subscription_type: subType,
           subscription_expires_at: expiresAt,
           revenuecat_user_id: info.originalAppUserId,
         })
         .eq('id', userId);
 
+      // Mirror admin's Pro upgrade to workers without an admin override.
+      // Downgrades for the whole company are still owned by the webhook.
       if (userProfile?.company_id) {
         await supabase
           .from('profiles')
-          .update({subscription_tier: tier})
+          .update({subscription_tier: 'pro'})
           .eq('company_id', userProfile.company_id)
-          .neq('id', userId);
+          .neq('id', userId)
+          .eq('admin_override', false);
       }
     },
     [userId, userProfile?.company_id],
@@ -126,12 +165,16 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
     const readSupabaseProState = async (): Promise<SupabaseProState> => {
       const {data} = await supabase
         .from('profiles')
-        .select('subscription_tier, subscription_expires_at')
+        .select('subscription_tier, subscription_expires_at, trial_ends_at')
         .eq('id', userId!)
         .maybeSingle();
+      const trialEnds = (data?.trial_ends_at as string | null) ?? null;
+      // Keep the React state in sync so UI badges (trial days left) update.
+      setTrialEndsAt(trialEnds);
       return {
         tier: (data?.subscription_tier as 'pro' | 'starter' | undefined) ?? null,
         expiresAt: (data?.subscription_expires_at as string | null) ?? null,
+        trialEndsAt: trialEnds,
       };
     };
 
@@ -142,13 +185,16 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
       try {
         const {data} = await supabase
           .from('profiles')
-          .select('subscription_tier, subscription_expires_at')
+          .select('subscription_tier, subscription_expires_at, trial_ends_at')
           .eq('id', userId)
           .maybeSingle();
         if (!cancelled && data) {
           const stillValid = !data.subscription_expires_at
             || new Date(data.subscription_expires_at as string).getTime() > Date.now();
-          updateIsPro(data.subscription_tier === 'pro' && stillValid);
+          const trialStillActive = !!data.trial_ends_at
+            && new Date(data.trial_ends_at as string).getTime() > Date.now();
+          setTrialEndsAt((data.trial_ends_at as string | null) ?? null);
+          updateIsPro((data.subscription_tier === 'pro' && stillValid) || trialStillActive);
         }
       } catch (e) {
         console.warn('[Subscription] Profile tier check failed:', e);
@@ -179,7 +225,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
       // 2. Web: no RC SDK available.
       if (Platform.OS === 'web') return;
 
-      // 3. Workers never need to hit RevenueCat — their tier is webhook-synced.
+      // 3. Workers never need to hit RevenueCat - their tier is webhook-synced.
       if (userProfile?.role === 'worker') return;
 
       // 4. Admin (or unknown role yet): configure RC and reconcile.
@@ -195,7 +241,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
           rcConfigured = true;
           rcCurrentUserId = userId;
         } else if (rcCurrentUserId !== userId) {
-          // Account switch on the same device — re-identify with RC.
+          // Account switch on the same device - re-identify with RC.
           await Purchases.logIn(userId);
           rcCurrentUserId = userId;
         }
@@ -225,7 +271,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
         const hasProFromRC = typeof info.entitlements.active['pro'] !== 'undefined';
         const supabaseState = await readSupabaseProState();
         if (cancelled) return;
-        // Rule: RC may upgrade Standard→Pro but may never downgrade — Supabase
+        // Rule: RC may upgrade Standard→Pro but may never downgrade - Supabase
         // (webhook-synced) is authoritative for the no-Pro answer.
         updateIsPro(resolveIsPro({
           rcHasPro: hasProFromRC,
@@ -249,41 +295,66 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
 
   const purchasePackage = useCallback(async (pkg: PurchasesPackage) => {
     const {customerInfo} = await Purchases.purchasePackage(pkg);
-    updateIsPro(typeof customerInfo.entitlements.active['pro'] !== 'undefined');
+    const nowPro = typeof customerInfo.entitlements.active['pro'] !== 'undefined';
+    updateIsPro(nowPro);
     await syncToSupabase(customerInfo);
+    // Report the conversion to Meta for ad-campaign optimisation (SKAdNetwork).
+    if (nowPro) {
+      logMetaPurchase(pkg.product.price, pkg.product.currencyCode, {
+        fb_content_id: pkg.product.identifier,
+        fb_content_type: 'subscription',
+      });
+    }
   }, [syncToSupabase, updateIsPro]);
 
   // Worker seats are sold on the web via Stripe (gaspilotapp.com/team).
   // iOS IAP intentionally does not offer a seat product.
 
   const restorePurchases = useCallback(async () => {
-    // Workers and web have no RC SDK — their source of truth is the profile
+    // Workers and web have no RC SDK - their source of truth is the profile
     // row, which the webhook keeps in sync. Re-read it and we're done.
-    const refreshFromProfile = async () => {
-      if (!userId) return;
+    const readSupabaseProState = async (): Promise<SupabaseProState> => {
+      if (!userId) return {tier: null, expiresAt: null, trialEndsAt: null};
       const {data} = await supabase
         .from('profiles')
-        .select('subscription_tier, subscription_expires_at')
+        .select('subscription_tier, subscription_expires_at, trial_ends_at')
         .eq('id', userId)
         .maybeSingle();
-      if (!data) return;
-      const stillValid = !data.subscription_expires_at
-        || new Date(data.subscription_expires_at as string).getTime() > Date.now();
-      updateIsPro(data.subscription_tier === 'pro' && stillValid);
+      const trialEnds = (data?.trial_ends_at as string | null) ?? null;
+      setTrialEndsAt(trialEnds);
+      return {
+        tier: (data?.subscription_tier as 'pro' | 'starter' | undefined) ?? null,
+        expiresAt: (data?.subscription_expires_at as string | null) ?? null,
+        trialEndsAt: trialEnds,
+      };
     };
 
     if (Platform.OS === 'web' || userProfile?.role === 'worker' || !rcConfigured) {
-      await refreshFromProfile();
+      const supabaseState = await readSupabaseProState();
+      updateIsPro(supabaseSaysProAndNotExpired(supabaseState));
       return;
     }
 
     const info = await Purchases.restorePurchases();
-    updateIsPro(typeof info.entitlements.active['pro'] !== 'undefined');
+    const rcHasPro = typeof info.entitlements.active['pro'] !== 'undefined';
+    // Combine RC + Supabase so a transient empty RC response can't strip a
+    // user of Pro when the webhook has already confirmed their purchase.
+    const supabaseState = await readSupabaseProState();
+    updateIsPro(resolveIsPro({
+      rcHasPro,
+      supabase: supabaseState,
+      previousIsPro: isPro,
+    }));
     await syncToSupabase(info);
-  }, [syncToSupabase, updateIsPro, userId, userProfile?.role]);
+  }, [syncToSupabase, updateIsPro, userId, userProfile?.role, isPro]);
+
+  // Derive trial state on every render so countdown badges update naturally.
+  const trialMsLeft = trialEndsAt ? new Date(trialEndsAt).getTime() - Date.now() : 0;
+  const isOnTrial = trialMsLeft > 0;
+  const trialDaysLeft = isOnTrial ? Math.ceil(trialMsLeft / (24 * 60 * 60 * 1000)) : 0;
 
   return (
-    <SubscriptionContext.Provider value={{isPro, isLoading, seatLimit, seatTier, stripeStatus, currentOffering, purchasePackage, restorePurchases}}>
+    <SubscriptionContext.Provider value={{isPro, isLoading, seatLimit, seatTier, stripeStatus, currentOffering, isOnTrial, trialDaysLeft, purchasePackage, restorePurchases}}>
       {children}
     </SubscriptionContext.Provider>
   );

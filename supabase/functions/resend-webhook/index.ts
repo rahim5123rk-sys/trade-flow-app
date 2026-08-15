@@ -67,7 +67,10 @@ Deno.serve(async (req) => {
     .eq('resend_message_id', resendMessageId)
 
   if (!events || events.length === 0) {
-    // No matching record — could be an email sent before tracking was enabled
+    // No matching record — usually means the email_events row has
+    // resend_message_id = null (e.g. send-email mis-read the SDK response).
+    // Log so we notice if it starts happening again.
+    console.warn('[resend-webhook] No matching email_events row for resend_message_id:', resendMessageId, 'event:', eventType)
     return new Response(JSON.stringify({ received: true, matched: 0 }), {
       headers: { 'Content-Type': 'application/json' },
     })

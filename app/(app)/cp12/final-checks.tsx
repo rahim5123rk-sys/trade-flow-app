@@ -21,6 +21,7 @@ import {
 import Animated, {FadeIn, FadeInDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GlassIconButton} from '../../../components/GlassIconButton';
+import {TightnessTestStopwatch} from '../../../components/forms/TightnessTestStopwatch';
 import {UI} from '../../../constants/theme';
 import {useCP12} from '../../../src/context/CP12Context';
 import {useAppTheme} from '../../../src/context/ThemeContext';
@@ -213,6 +214,7 @@ export default function FinalChecksScreen() {
               value={finalChecks.tightnessTest}
               onChange={(v) => update('tightnessTest', v as YesNoNA)}
             />
+            <TightnessTestStopwatch />
             <CheckRow
               label="Equipotential Bonding Satisfactory"
               value={finalChecks.equipotentialBonding}

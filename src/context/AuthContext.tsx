@@ -323,11 +323,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     Linking.getInitialURL().then(handleAuthUrl);
     const urlSub = Linking.addEventListener('url', ({url}) => handleAuthUrl(url));
 
-    // ── Safety timeout — absolute backstop ──
+    // ── Safety timeout - absolute backstop ──
     const safetyTimer = setTimeout(() => {
       if (isMountedRef.current) {
         setIsLoading((prev) => {
-          if (prev) console.warn('[Auth] Safety timeout — forcing isLoading to false');
+          if (prev) console.warn('[Auth] Safety timeout - forcing isLoading to false');
           return false;
         });
       }
@@ -367,21 +367,21 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
         return;
       }
 
-      // 1. Immediately restore cached profile (fast path — makes app usable)
+      // 1. Immediately restore cached profile (fast path - makes app usable)
       const cachedProfile = await cachePromise;
       if (cachedProfile && isMountedRef.current) {
         console.log('[Auth] Using cached profile for', cachedProfile.display_name);
         setUserProfile(cachedProfile);
-        // APP IS NOW USABLE — stop blocking the UI
+        // APP IS NOW USABLE - stop blocking the UI
         setIsLoading(false);
       }
 
-      // 2. Fetch fresh profile from network (background — updates cache)
+      // 2. Fetch fresh profile from network (background - updates cache)
       try {
         const profile = await loadFreshProfile(currentSession.user.id, currentSession.access_token);
 
         if (profile === null && !isRegistering.current) {
-          // Profile truly doesn't exist — try pending registration
+          // Profile truly doesn't exist - try pending registration
           const didComplete = await completePendingRegistration(currentSession.user.id, currentSession.access_token);
           if (didComplete) {
             const newProfile = await loadFreshProfile(currentSession.user.id, currentSession.access_token);
@@ -394,7 +394,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
 
           if (!cachedProfile) {
             // No cache AND no profile in DB → orphaned user
-            console.log('[Auth] No profile found — signing out orphaned user');
+            console.log('[Auth] No profile found - signing out orphaned user');
             await supabase.auth.signOut();
             if (isMountedRef.current) {setSession(null); setUserProfile(null);}
           }
@@ -402,7 +402,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
       } catch (fetchError) {
         console.warn('[Auth] Network profile fetch failed:', fetchError);
         if (!cachedProfile) {
-          // No cache — need to retry until profile loads
+          // No cache - need to retry until profile loads
           startProfileRetry();
         }
       }
@@ -432,7 +432,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
         return;
       }
 
-      // SIGNED_IN or TOKEN_REFRESHED — fetch fresh profile
+      // SIGNED_IN or TOKEN_REFRESHED - fetch fresh profile
       if (event === 'SIGNED_IN') {
         try {
           const profile = await loadFreshProfile(currentSession.user.id, currentSession.access_token);
@@ -447,7 +447,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
           console.warn('[Auth] Profile fetch on sign-in failed:', e);
         }
       }
-      // TOKEN_REFRESHED — just update session ref, don't refetch profile
+      // TOKEN_REFRESHED - just update session ref, don't refetch profile
     };
 
     // ── Subscribe to auth state changes (sole source of session) ──

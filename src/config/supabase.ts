@@ -35,12 +35,12 @@ const SecureStoreAdapter = {
           const parts: string[] = [];
           for (const ck of chunkKeys(key, count)) {
             const part = await SecureStore.getItemAsync(ck);
-            if (part === null) return null; // corrupted — treat as missing
+            if (part === null) return null; // corrupted - treat as missing
             parts.push(part);
           }
           return parts.join('');
         }
-        // Not chunked — read directly
+        // Not chunked - read directly
         return await SecureStore.getItemAsync(key);
       })(), STORE_TIMEOUT);
       return result;
@@ -77,7 +77,7 @@ const SecureStoreAdapter = {
         }
       })(), STORE_TIMEOUT);
     } catch {
-      // Silently fail — session will be re-fetched on next app open
+      // Silently fail - session will be re-fetched on next app open
     }
   },
 

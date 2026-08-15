@@ -456,7 +456,7 @@ export async function resolveAndBuildHtml<P extends BaseLockedPayload>(
 }
 
 /**
- * Generate a PDF from a locked payload — share, save, or view.
+ * Generate a PDF from a locked payload - share, save, or view.
  */
 export async function generatePdfFromPayload<P extends BaseLockedPayload>(
   payload: P,

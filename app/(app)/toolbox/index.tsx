@@ -36,7 +36,7 @@ type ToolboxTool = 'menu' | 'gas-rate' | 'ventilation' | 'hardness';
 const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 68;
 
 const formatNumber = (value: number, decimals = 2): string => {
-  if (!Number.isFinite(value)) return '—';
+  if (!Number.isFinite(value)) return '-';
   return value.toFixed(decimals);
 };
 
@@ -377,10 +377,10 @@ export default function ToolboxScreen() {
               </View>
 
               <View style={s.resultGrid}>
-                <ResultCard label="Gas Rate" value={gasRateResult ? `${formatNumber(gasRateResult.cubicMetresPerHour, 2)} m³/hr` : '—'} hint={gasRateMode === 'metric' ? 'From reading difference' : 'From one-foot dial timing'} theme={theme} isDark={isDark} />
-                <ResultCard label="Net kW" value={gasRateResult ? formatNumber(gasRateResult.netKw, 2) : '—'} accent="#059669" hint={gasRateResult?.fuelLabel} theme={theme} isDark={isDark} />
-                <ResultCard label="Gross kW" value={gasRateResult ? formatNumber(gasRateResult.grossKw, 2) : '—'} accent={theme.brand.primary} hint={gasRateResult?.fuelLabel} theme={theme} isDark={isDark} />
-                <ResultCard label={gasRateMode === 'metric' ? 'Gas Used' : 'Dial Volume'} value={gasRateResult ? (gasRateMode === 'metric' ? `${formatNumber(gasRateResult.measuredVolumeM3, 3)} m³` : '1 ft³') : '—'} hint={gasRateMode === 'metric' ? 'Final minus initial' : `${formatNumber(gasRateResult?.cubicFeetPerHour || 0, 1)} ft³/hr`} theme={theme} isDark={isDark} />
+                <ResultCard label="Gas Rate" value={gasRateResult ? `${formatNumber(gasRateResult.cubicMetresPerHour, 2)} m³/hr` : '-'} hint={gasRateMode === 'metric' ? 'From reading difference' : 'From one-foot dial timing'} theme={theme} isDark={isDark} />
+                <ResultCard label="Net kW" value={gasRateResult ? formatNumber(gasRateResult.netKw, 2) : '-'} accent="#059669" hint={gasRateResult?.fuelLabel} theme={theme} isDark={isDark} />
+                <ResultCard label="Gross kW" value={gasRateResult ? formatNumber(gasRateResult.grossKw, 2) : '-'} accent={theme.brand.primary} hint={gasRateResult?.fuelLabel} theme={theme} isDark={isDark} />
+                <ResultCard label={gasRateMode === 'metric' ? 'Gas Used' : 'Dial Volume'} value={gasRateResult ? (gasRateMode === 'metric' ? `${formatNumber(gasRateResult.measuredVolumeM3, 3)} m³` : '1 ft³') : '-'} hint={gasRateMode === 'metric' ? 'Final minus initial' : `${formatNumber(gasRateResult?.cubicFeetPerHour || 0, 1)} ft³/hr`} theme={theme} isDark={isDark} />
               </View>
             </Animated.View>
           ) : null}
@@ -452,8 +452,8 @@ export default function ToolboxScreen() {
               {ventilationMode === 'general' ? (
                 <View style={s.resultGrid}>
                   <ResultCard label="Adventitious allowance" value="7 kW" hint="Subtracted before sizing" theme={theme} isDark={isDark} />
-                  <ResultCard label="Excess input" value={generalVentResult ? `${formatNumber(generalVentResult.excessKw, 1)} kW` : '—'} theme={theme} isDark={isDark} />
-                  <ResultCard label="Required vent" value={generalVentResult ? `${formatNumber(generalVentResult.requiredCm2, 0)} cm²` : '—'} accent="#059669" hint="5 cm² per kW above 7 kW" theme={theme} isDark={isDark} />
+                  <ResultCard label="Excess input" value={generalVentResult ? `${formatNumber(generalVentResult.excessKw, 1)} kW` : '-'} theme={theme} isDark={isDark} />
+                  <ResultCard label="Required vent" value={generalVentResult ? `${formatNumber(generalVentResult.requiredCm2, 0)} cm²` : '-'} accent="#059669" hint="5 cm² per kW above 7 kW" theme={theme} isDark={isDark} />
                 </View>
               ) : null}
 
@@ -461,14 +461,14 @@ export default function ToolboxScreen() {
                 <View style={s.resultGrid}>
                   <ResultCard
                     label="High level vent"
-                    value={roomSealedResult ? `${formatNumber((ventDestination === 'room' ? roomSealedResult.toRoom.highLevelCm2 : roomSealedResult.toOutside.highLevelCm2), 0)} cm²` : '—'}
+                    value={roomSealedResult ? `${formatNumber((ventDestination === 'room' ? roomSealedResult.toRoom.highLevelCm2 : roomSealedResult.toOutside.highLevelCm2), 0)} cm²` : '-'}
                     hint={ventDestination === 'room' ? '10 cm² per kW' : '5 cm² per kW'}
                     theme={theme}
                     isDark={isDark}
                   />
                   <ResultCard
                     label="Low level vent"
-                    value={roomSealedResult ? `${formatNumber((ventDestination === 'room' ? roomSealedResult.toRoom.lowLevelCm2 : roomSealedResult.toOutside.lowLevelCm2), 0)} cm²` : '—'}
+                    value={roomSealedResult ? `${formatNumber((ventDestination === 'room' ? roomSealedResult.toRoom.lowLevelCm2 : roomSealedResult.toOutside.lowLevelCm2), 0)} cm²` : '-'}
                     hint={ventDestination === 'room' ? '10 cm² per kW' : '5 cm² per kW'}
                     theme={theme}
                     isDark={isDark}
@@ -478,8 +478,8 @@ export default function ToolboxScreen() {
 
               {ventilationMode === 'open_flue_compartment' ? (
                 <View style={s.resultGrid}>
-                  <ResultCard label="High level vent" value={openFlueResult ? `${formatNumber(openFlueResult.highLevelCm2, 0)} cm²` : '—'} accent="#B45309" hint={ventDestination === 'room' ? '10 cm² per kW' : '5 cm² per kW'} theme={theme} isDark={isDark} />
-                  <ResultCard label="Low level vent" value={openFlueResult ? `${formatNumber(openFlueResult.lowLevelCm2, 0)} cm²` : '—'} accent="#B45309" hint={ventDestination === 'room' ? '20 cm² per kW' : '10 cm² per kW'} theme={theme} isDark={isDark} />
+                  <ResultCard label="High level vent" value={openFlueResult ? `${formatNumber(openFlueResult.highLevelCm2, 0)} cm²` : '-'} accent="#B45309" hint={ventDestination === 'room' ? '10 cm² per kW' : '5 cm² per kW'} theme={theme} isDark={isDark} />
+                  <ResultCard label="Low level vent" value={openFlueResult ? `${formatNumber(openFlueResult.lowLevelCm2, 0)} cm²` : '-'} accent="#B45309" hint={ventDestination === 'room' ? '20 cm² per kW' : '10 cm² per kW'} theme={theme} isDark={isDark} />
                 </View>
               ) : null}
 

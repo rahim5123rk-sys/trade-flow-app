@@ -1,9 +1,10 @@
 import {Ionicons} from '@expo/vector-icons';
 import {BlurView} from 'expo-blur';
 import {Redirect, Stack, router, usePathname} from 'expo-router';
-import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import Animated, {Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue} from 'react-native-reanimated';
+import React, {createContext, useContext, useEffect, useMemo, useState} from 'react';
+import {ActivityIndicator, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import Animated, {Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue} from 'react-native-reanimated';
+import {DS} from '../../constants/designSystem';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {UI} from '../../constants/theme';
 import {useCalendarSync} from '../../hooks/useCalendarSync';
@@ -29,7 +30,7 @@ const FAB_ACTIONS: FabAction[] = [
     sub: 'Track time, materials and progress',
     icon: 'briefcase-outline',
     route: '/(app)/jobs/create',
-    accent: '#3B82F6',
+    accent: DS.accent,
   },
   {
     key: 'certificate',
@@ -37,7 +38,7 @@ const FAB_ACTIONS: FabAction[] = [
     sub: 'Gas safety, service & install records',
     icon: 'document-text-outline',
     route: '/(app)/forms',
-    accent: '#10B981',
+    accent: DS.accent,
   },
   {
     key: 'invoice',
@@ -45,9 +46,19 @@ const FAB_ACTIONS: FabAction[] = [
     sub: 'Bill a customer for work done',
     icon: 'receipt-outline',
     route: '/(app)/invoice',
-    accent: '#F59E0B',
+    accent: DS.accent,
   },
 ];
+
+// Shared so the centre "+" tab button in (tabs)/_layout.tsx can open the
+// quick-actions menu without owning the menu state itself.
+type FabContextValue = {toggleFab: () => void; openFab: () => void; closeFab: () => void};
+const FabContext = createContext<FabContextValue | null>(null);
+export function useGlobalFab(): FabContextValue {
+  const ctx = useContext(FabContext);
+  if (!ctx) throw new Error('useGlobalFab must be used inside (app)/_layout.tsx');
+  return ctx;
+}
 
 export default function AppLayout() {
   const {session, isLoading, role, userProfile} = useAuth();
@@ -55,9 +66,10 @@ export default function AppLayout() {
   const {theme, isDark} = useAppTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const fabBottomOffset = insets.bottom + 18;
-  const isOnTabs = pathname === '/dashboard' || pathname === '/calendar' || pathname === '/documents' || pathname === '/jobs' || pathname === '/' || pathname.startsWith('/jobs/');
-  const hideGlobalFab = !isOnTabs || pathname.startsWith('/settings') || pathname.startsWith('/workers') || pathname.startsWith('/notes');
+  // Menu sits above the (now flat) tab bar; we no longer render a separate
+  // floating circle, so the offset is just the menu's bottom padding.
+  const tabBarHeight = Platform.OS === 'ios' ? 84 : 64;
+  const fabMenuBottomOffset = tabBarHeight + 12;
   useCalendarSync();
   const [fabOpen, setFabOpen] = useState(false);
   const [overlayVisible, setOverlayVisible] = useState(false);
@@ -65,7 +77,10 @@ export default function AppLayout() {
 
   useEffect(() => {
     if (overlayVisible) {
-      progress.value = withTiming(fabOpen ? 1 : 0, {duration: fabOpen ? 260 : 180});
+      // Spring up on open (damping ~18), quick fade on close.
+      progress.value = fabOpen
+        ? withSpring(1, {damping: 18, stiffness: 200, mass: 0.9})
+        : withTiming(0, {duration: 180});
     }
   }, [fabOpen, overlayVisible, progress]);
 
@@ -97,28 +112,21 @@ export default function AppLayout() {
     transform: [{translateY: interpolate(progress.value, [0, 1], [-8, 0])}],
   }));
 
-  const toggleFab = () => {
-    if (fabOpen) {
-      setFabOpen(false);
-      setTimeout(() => setOverlayVisible(false), 180);
-      return;
-    }
-
+  const openFab = () => {
     setOverlayVisible(true);
     setFabOpen(true);
   };
-
   const closeFab = () => {
     setFabOpen(false);
     setTimeout(() => setOverlayVisible(false), 180);
   };
+  const toggleFab = () => (fabOpen ? closeFab() : openFab());
 
-  const mainFabStyle = useAnimatedStyle(() => ({
-    transform: [
-      {rotate: `${interpolate(progress.value, [0, 1], [0, 45])}deg`},
-      {scale: interpolate(progress.value, [0, 1], [1, 0.94])},
-    ],
-  }));
+  const fabContextValue = useMemo<FabContextValue>(
+    () => ({toggleFab, openFab, closeFab}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fabOpen],
+  );
 
   if (isLoading) {
     return (
@@ -134,87 +142,72 @@ export default function AppLayout() {
 
   return (
     <TpiDeviceProvider>
-      <Stack screenOptions={{headerShown: false, gestureEnabled: false}}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="workers" />
-        <Stack.Screen name="customers" />
-        <Stack.Screen name="forms" />
-        <Stack.Screen name="cp12" />
-        <Stack.Screen name="toolbox" />
-        <Stack.Screen name="notes" />
-        <Stack.Screen name="invoice" options={{presentation: 'modal', gestureEnabled: true}} />
-        <Stack.Screen name="quote" options={{presentation: 'modal', gestureEnabled: true}} />
-      </Stack>
+      <FabContext.Provider value={fabContextValue}>
+        <Stack screenOptions={{headerShown: false, gestureEnabled: false}}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="workers" />
+          <Stack.Screen name="customers" />
+          <Stack.Screen name="forms" />
+          <Stack.Screen name="cp12" />
+          <Stack.Screen name="toolbox" />
+          <Stack.Screen name="notes" />
+          <Stack.Screen name="invoice" options={{presentation: 'modal', gestureEnabled: true}} />
+          <Stack.Screen name="quote" options={{presentation: 'modal', gestureEnabled: true}} />
+        </Stack>
 
-      {!hideGlobalFab ? (() => {
-        return (
-          <>
-            {overlayVisible ? (
-              <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-                <Pressable style={StyleSheet.absoluteFill} onPress={closeFab}>
-                  <BlurView
-                    intensity={isDark ? 60 : 70}
-                    tint={isDark ? 'dark' : 'light'}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  <View style={[StyleSheet.absoluteFill, {backgroundColor: isDark ? 'rgba(2,6,23,0.45)' : 'rgba(15,23,42,0.18)'}]} />
-                </Pressable>
+        {/* Quick-actions menu - triggered from the centre "+" tab. The visual
+            trigger now lives inline in the tab bar (see (tabs)/_layout.tsx);
+            this layout only renders the slide-up menu when open. */}
+        {overlayVisible ? (
+          <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={closeFab}>
+              <BlurView
+                intensity={isDark ? 60 : 70}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={[StyleSheet.absoluteFill, {backgroundColor: isDark ? 'rgba(2,6,23,0.45)' : 'rgba(15,23,42,0.18)'}]} />
+            </Pressable>
 
-                <Animated.View
-                  pointerEvents="box-none"
-                  style={[styles.fabMenuContainer, {paddingBottom: fabBottomOffset + 96}, menuContainerStyle]}
-                >
-                  <Animated.View style={[styles.fabMenuHeader, headerStyle]}>
-                    <View style={[styles.fabMenuGrabber, {backgroundColor: isDark ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.18)'}]} />
-                    <Text style={[styles.fabMenuTitle, {color: isDark ? 'rgba(255,255,255,0.65)' : 'rgba(15,23,42,0.55)'}]}>
-                      Quick actions
-                    </Text>
-                  </Animated.View>
-
-                  <View style={styles.fabMenuList}>
-                    {FAB_ACTIONS.map((action, i) => (
-                      <FabMenuItem
-                        key={action.key}
-                        action={action}
-                        index={i}
-                        progress={progress}
-                        isDark={isDark}
-                        theme={theme}
-                        onPress={() => {
-                          closeFab();
-                          router.push(action.route as any);
-                        }}
-                      />
-                    ))}
-                  </View>
-                </Animated.View>
-              </View>
-            ) : null}
-
-            <View
+            <Animated.View
               pointerEvents="box-none"
-              style={[
-                styles.globalFabWrap,
-                {bottom: fabBottomOffset},
-              ]}
+              style={[styles.fabMenuContainer, {paddingBottom: fabMenuBottomOffset + 24}, menuContainerStyle]}
             >
-              <Animated.View style={mainFabStyle}>
-                <TouchableOpacity activeOpacity={0.9} style={styles.globalFab} onPress={toggleFab}>
-                  <Ionicons name="add" size={28} color="#FFFFFF" />
-                </TouchableOpacity>
+              <Animated.View style={[styles.fabMenuHeader, headerStyle]}>
+                <View style={[styles.fabMenuGrabber, {backgroundColor: isDark ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.18)'}]} />
+                <Text style={[styles.fabMenuTitle, {color: isDark ? 'rgba(255,255,255,0.65)' : 'rgba(15,23,42,0.55)'}]}>
+                  Quick actions
+                </Text>
               </Animated.View>
-            </View>
-          </>
-        );
-      })() : null}
 
-      {offlineModeEnabled ? (
-        <View pointerEvents="none" style={[styles.offlineBanner, {position: 'absolute', top: insets.top, left: 0, right: 0}, isDark && {backgroundColor: theme.text.muted}]}>
-          <Ionicons name="cloud-offline-outline" size={14} color={theme.text.white} />
-          <Text style={[styles.offlineBannerText, {color: theme.text.white}]}>Offline Mode Enabled</Text>
-        </View>
-      ) : null}
+              <View style={styles.fabMenuList}>
+                {FAB_ACTIONS.map((action, i) => (
+                  <FabMenuItem
+                    key={action.key}
+                    action={action}
+                    index={i}
+                    progress={progress}
+                    isDark={isDark}
+                    theme={theme}
+                    onPress={() => {
+                      closeFab();
+                      router.push(action.route as any);
+                    }}
+                  />
+                ))}
+              </View>
+            </Animated.View>
+          </View>
+        ) : null}
+
+        {offlineModeEnabled ? (
+          <View pointerEvents="none" style={[styles.offlineBanner, {position: 'absolute', top: insets.top, left: 0, right: 0}, isDark && {backgroundColor: theme.text.muted}]}>
+            <Ionicons name="cloud-offline-outline" size={14} color={theme.text.white} />
+            <Text style={[styles.offlineBannerText, {color: theme.text.white}]}>Offline Mode Enabled</Text>
+          </View>
+        ) : null}
+      </FabContext.Provider>
     </TpiDeviceProvider>
   );
 }
@@ -250,7 +243,7 @@ function FabMenuItem({
   const rowBg = isDark ? theme.surface.elevated : '#FFFFFF';
   const borderColour = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
   const titleColour = isDark ? theme.text.title : '#0F172A';
-  const subColour = isDark ? theme.text.muted : '#64748B';
+  const subColour = isDark ? theme.text.muted : '#9CA3AF';
   const chevronColour = isDark ? 'rgba(255,255,255,0.4)' : '#9CA3AF';
 
   return (
@@ -263,7 +256,7 @@ function FabMenuItem({
           pressed && {transform: [{scale: 0.97}], opacity: 0.92},
         ]}
       >
-        <View style={[styles.fabRowIconChip, {backgroundColor: action.accent + '1F'}]}>
+        <View style={[styles.fabRowIconChip, {backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(37,99,235,0.06)'}]}>
           <Ionicons name={action.icon} size={22} color={action.accent} />
         </View>
         <View style={{flex: 1, marginLeft: 14}}>
@@ -292,6 +285,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  // globalFabWrap / globalFab styles intentionally kept (centered fixed-pos)
+  // so they're available if we want to revert to the floating circle button.
+  // They are no longer rendered in this layout - the centre "+" is now an
+  // inline tab bar button (see (tabs)/_layout.tsx).
   globalFabWrap: {
     position: 'absolute',
     left: 0,
@@ -299,17 +296,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   globalFab: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 6,
   },
   fabMenuContainer: {
     position: 'absolute',
@@ -341,9 +338,9 @@ const styles = StyleSheet.create({
   fabRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    borderRadius: 18,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 8},
@@ -364,7 +361,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   fabRowSub: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     fontWeight: '500',
   },
 });

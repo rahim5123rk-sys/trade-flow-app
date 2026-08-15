@@ -250,7 +250,7 @@ const InputField = ({
 export default function SettingsScreen() {
   const {user, userProfile, signOut, refreshProfile, reminderDaysBefore} = useAuth();
   const {offlineModeEnabled, setOfflineModeEnabled} = useOfflineMode();
-  const {isDark, toggleTheme, theme, colors} = useAppTheme();
+  const {isDark, toggleTheme, theme, colors, preference, setPreference} = useAppTheme();
   const {isPro} = useSubscription();
   const appVersion = Constants.expoConfig?.version || '1.0.1';
   const isAdmin = userProfile?.role === 'admin';
@@ -509,6 +509,26 @@ export default function SettingsScreen() {
       {text: 'Cancel', style: 'cancel'},
       {text: 'Sign Out', style: 'destructive', onPress: async () => {await signOut(); router.replace('/(auth)/login');}},
     ]);
+  };
+
+  const handleCallSupport = () => {
+    Linking.openURL('tel:074804561846').catch(() => {
+      Alert.alert('Unavailable', 'Calling is not available on this device.');
+    });
+  };
+
+  const handleEmailSupport = () => {
+    Linking.openURL('mailto:blueflameworc@gmail.com').catch(() => {
+      Alert.alert('Unavailable', 'Email is not available on this device.');
+    });
+  };
+
+  const handleSuggestions = () => {
+    const subject = encodeURIComponent('GasPilot suggestion');
+    const body = encodeURIComponent('Hi, I would like to suggest:\n\n');
+    Linking.openURL(`mailto:blueflameworc@gmail.com?subject=${subject}&body=${body}`).catch(() => {
+      Alert.alert('Unavailable', 'Email is not available on this device.');
+    });
   };
 
   const handleDeleteAccount = () => {
@@ -1029,13 +1049,26 @@ export default function SettingsScreen() {
         <SectionHeader title="Preferences" />
         <View style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
           <SettingRow
-            icon={isDark ? 'moon' : 'moon-outline'}
-            label="Dark Mode"
-            value="Monochrome black & white"
+            icon="phone-portrait-outline"
+            label="Follow Device Theme"
+            value="Match your phone's light/dark setting"
             hasToggle
-            toggleValue={isDark}
-            onToggle={toggleTheme}
+            toggleValue={preference === 'system'}
+            onToggle={(useSystem) => setPreference(useSystem ? 'system' : (isDark ? 'dark' : 'light'))}
           />
+          {preference !== 'system' && (
+            <>
+              <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
+              <SettingRow
+                icon={isDark ? 'moon' : 'moon-outline'}
+                label="Dark Mode"
+                value="Monochrome black & white"
+                hasToggle
+                toggleValue={isDark}
+                onToggle={toggleTheme}
+              />
+            </>
+          )}
           <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
           <SettingRow icon="notifications-outline" label="Push Notifications" hasToggle toggleValue={notificationsEnabled} onToggle={setNotificationsEnabled} />
           {isAdmin && (
@@ -1185,7 +1218,11 @@ export default function SettingsScreen() {
         {/* --- Support --- */}
         <SectionHeader title="Support" />
         <View style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
-          <SettingRow icon="help-circle-outline" label="Help Center" onPress={() => Linking.openURL('https://google.com')} />
+          <SettingRow icon="call-outline" label="Call Support" value="074804561846" onPress={handleCallSupport} />
+          <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
+          <SettingRow icon="mail-outline" label="Email Support" value="blueflameworc@gmail.com" onPress={handleEmailSupport} />
+          <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
+          <SettingRow icon="chatbox-ellipses-outline" label="Suggestions" value="Send ideas and feature requests" onPress={handleSuggestions} />
           <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
           <SettingRow icon="log-out-outline" label="Sign Out" isDestructive onPress={handleSignOut} />
           <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />

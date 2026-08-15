@@ -26,7 +26,7 @@ export function DisclaimerModal() {
     try {
       await AsyncStorage.setItem(STORAGE_KEY, new Date().toISOString());
     } catch {
-      // fail open — user won't get blocked if storage is unavailable
+      // fail open - user won't get blocked if storage is unavailable
     }
     setVisible(false);
   };
@@ -48,7 +48,7 @@ export function DisclaimerModal() {
               This guide provides general diagnostic steps based on publicly available information and common field experience. Always isolate gas and electrical supplies before testing.
             </Text>
             <Text style={[s.body, {color: theme.text.body, marginTop: 10}]}>
-              Readings and procedures vary by model — always refer to the manufacturer&rsquo;s installation and service manual for the specific appliance in front of you.
+              Readings and procedures vary by model - always refer to the manufacturer&rsquo;s installation and service manual for the specific appliance in front of you.
             </Text>
             <Text style={[s.body, {color: theme.text.body, marginTop: 10}]}>
               GasPilot and its authors accept no liability for damage, injury, or loss arising from use of this guide.

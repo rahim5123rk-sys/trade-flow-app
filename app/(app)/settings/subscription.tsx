@@ -21,9 +21,9 @@ import {useSubscription} from '../../../src/context/SubscriptionContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
 
 const PRO_FEATURES = [
-  {icon: 'document-text-outline' as const, label: 'All 7 gas form types — unlimited'},
+  {icon: 'document-text-outline' as const, label: 'All 7 gas form types - unlimited'},
+  {icon: 'infinite-outline' as const, label: 'Unlimited gas safety certificates'},
   {icon: 'receipt-outline' as const, label: 'Invoices & quotes'},
-  {icon: 'calendar-outline' as const, label: 'Smart scheduling & calendar'},
   {icon: 'person-add-outline' as const, label: 'Unlimited customers'},
   {icon: 'notifications-outline' as const, label: 'Renewal reminders'},
   {icon: 'image-outline' as const, label: 'Custom logo on documents'},
@@ -31,20 +31,58 @@ const PRO_FEATURES = [
 
 const PACKAGE_ORDER = ['$rc_monthly', '$rc_annual'];
 
-function getPlanMeta(identifier: string) {
+type PlanMeta = {
+  label: string;
+  badge: string | null;
+  badgeColor: string | null;
+  /** Recurrence shown to the right of the price (e.g. "/ month"). */
+  cadence: string;
+};
+
+function getPlanMeta(identifier: string): PlanMeta {
   switch (identifier) {
     case '$rc_monthly':
-      return {label: 'Monthly', badge: null, badgeColor: null, note: '30-day free trial included'};
+      return {label: 'Monthly', badge: null, badgeColor: null, cadence: '/ month'};
     case '$rc_annual':
-      return {label: 'Annual', badge: 'Best Value', badgeColor: '#059669', note: 'Save 25% · £14.99/mo'};
+      return {label: 'Annual', badge: 'Best Value', badgeColor: '#059669', cadence: '/ year'};
     default:
-      return {label: identifier, badge: null, badgeColor: null, note: ''};
+      return {label: identifier, badge: null, badgeColor: null, cadence: ''};
   }
+}
+
+/**
+ * Returns a human-readable trial duration like "30-day" / "1-week" using
+ * RevenueCat's introductory-price data. Returns null when the product has no
+ * free trial attached. Required by Apple Review guideline 3.1.2(a): the trial
+ * length and post-trial billing amount must be displayed unambiguously inside
+ * the purchase flow.
+ */
+function describeTrialDuration(pkg: PurchasesPackage): string | null {
+  const intro = (pkg.product as any)?.introPrice;
+  if (!intro || intro.price !== 0) return null;
+  const n: number = intro.periodNumberOfUnits ?? 0;
+  const unit: string = (intro.periodUnit ?? '').toUpperCase();
+  if (!n || !unit) return null;
+  const unitLabel = (() => {
+    switch (unit) {
+      case 'DAY':
+        return n === 1 ? 'day' : 'day';
+      case 'WEEK':
+        return n === 1 ? 'week' : 'week';
+      case 'MONTH':
+        return n === 1 ? 'month' : 'month';
+      case 'YEAR':
+        return n === 1 ? 'year' : 'year';
+      default:
+        return unit.toLowerCase();
+    }
+  })();
+  return `${n}-${unitLabel}`;
 }
 
 export default function SubscriptionScreen() {
   const {isDark, theme} = useAppTheme();
-  const {isPro, isLoading, currentOffering, purchasePackage, restorePurchases} = useSubscription();
+  const {isPro, isLoading, currentOffering, isOnTrial, trialDaysLeft, purchasePackage, restorePurchases} = useSubscription();
   const insets = useSafeAreaInsets();
   const [selectedPkg, setSelectedPkg] = useState<PurchasesPackage | null>(null);
   const [purchasing, setPurchasing] = useState(false);
@@ -109,14 +147,16 @@ export default function SubscriptionScreen() {
           <View style={styles.planRow}>
             <View style={[styles.planBadge, isPro ? styles.planBadgePro : styles.planBadgeStarter]}>
               <Ionicons name={isPro ? 'diamond' : 'layers-outline'} size={15} color="#fff" />
-              <Text style={styles.planBadgeText}>{isPro ? 'Pro' : 'Starter'}</Text>
+              <Text style={styles.planBadgeText}>{isPro ? (isOnTrial ? 'Pro · Trial' : 'Pro') : 'Starter'}</Text>
             </View>
             <Text style={[styles.planLabel, {color: theme.text.muted}]}>Current plan</Text>
           </View>
           <Text style={[styles.planDesc, {color: theme.text.muted}]}>
-            {isPro
-              ? 'You have full access to all GasPilot features.'
-              : 'Upgrade to unlock unlimited gas forms, invoices, smart scheduling and more.'}
+            {isOnTrial
+              ? `You're on a free Pro trial. ${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} left — subscribe to keep these features when it ends.`
+              : isPro
+                ? 'You have full access to all GasPilot features.'
+                : 'Upgrade to unlock unlimited certificates, invoices, team management and more.'}
           </Text>
         </Animated.View>
 
@@ -142,12 +182,21 @@ export default function SubscriptionScreen() {
               <ActivityIndicator color={UI.brand.primary} style={{marginVertical: 24}} />
             ) : sortedPackages.length === 0 ? (
               <Text style={[styles.planDesc, {color: theme.text.muted, textAlign: 'center', marginVertical: 16}]}>
-                Plans unavailable — please try again later.
+                Plans unavailable - please try again later.
               </Text>
             ) : (
               sortedPackages.map((pkg) => {
                 const meta = getPlanMeta(pkg.identifier);
                 const isSelected = selectedPkg?.identifier === pkg.identifier;
+                const trial = describeTrialDuration(pkg);
+                // Apple Review 3.1.2(a): when a free trial is offered, the
+                // post-trial billing amount must be displayed alongside the
+                // trial copy. Build "30-day free trial, then $19.99/month".
+                const note = trial
+                  ? `${trial} free trial, then ${pkg.product.priceString}${meta.cadence}`
+                  : meta.label === 'Annual'
+                    ? `Billed yearly · save vs monthly`
+                    : `Billed ${meta.cadence.replace('/ ', '').trim()}ly`;
                 return (
                   <TouchableOpacity
                     key={pkg.identifier}
@@ -168,11 +217,14 @@ export default function SubscriptionScreen() {
                           </View>
                         )}
                       </View>
-                      <Text style={[styles.planCardNote, {color: theme.text.muted}]}>{meta.note}</Text>
+                      <Text style={[styles.planCardNote, {color: theme.text.muted}]}>{note}</Text>
                     </View>
                     <View style={styles.planCardRight}>
                       <Text style={[styles.planCardPrice, {color: theme.text.title}]}>
                         {pkg.product.priceString}
+                      </Text>
+                      <Text style={[styles.planCardCadence, {color: theme.text.muted}]}>
+                        {meta.cadence}
                       </Text>
                       <View style={[styles.radio, isSelected && styles.radioSelected]}>
                         {isSelected && <View style={styles.radioDot} />}
@@ -194,14 +246,41 @@ export default function SubscriptionScreen() {
                 <>
                   <Ionicons name="diamond" size={18} color="#fff" />
                   <Text style={styles.purchaseBtnText}>
-                    {selectedPkg ? `Get ${getPlanMeta(selectedPkg.identifier).label}` : 'Select a plan'}
+                    {!selectedPkg
+                      ? 'Select a plan'
+                      : describeTrialDuration(selectedPkg)
+                        ? `Start ${describeTrialDuration(selectedPkg)} free trial`
+                        : `Subscribe - ${selectedPkg.product.priceString}${getPlanMeta(selectedPkg.identifier).cadence}`}
                   </Text>
                 </>
               )}
             </TouchableOpacity>
 
+            {/* Apple Review 3.1.2(a): explicit, prominent disclosure of trial
+                length and post-trial billing inside the purchase flow. Must
+                appear before the user confirms purchase and must restate the
+                exact amount that will be charged. */}
+            {selectedPkg ? (
+              (() => {
+                const trial = describeTrialDuration(selectedPkg);
+                const meta = getPlanMeta(selectedPkg.identifier);
+                if (trial) {
+                  return (
+                    <Text style={[styles.trialDisclosure, {color: theme.text.body}]}>
+                      You won't be charged for the first {trial}. After your free trial ends, your Apple ID will be charged {selectedPkg.product.priceString}{meta.cadence}, and your subscription will automatically renew at that price each {meta.cadence.replace('/ ', '').trim()} until cancelled.
+                    </Text>
+                  );
+                }
+                return (
+                  <Text style={[styles.trialDisclosure, {color: theme.text.body}]}>
+                    Your Apple ID will be charged {selectedPkg.product.priceString}{meta.cadence} at confirmation, and your subscription will automatically renew at that price each {meta.cadence.replace('/ ', '').trim()} until cancelled.
+                  </Text>
+                );
+              })()
+            ) : null}
+
             <Text style={[styles.legalText, {color: theme.text.muted}]}>
-              Subscriptions auto-renew at the price shown unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings. Payment is charged to your Apple ID on confirmation of purchase.
+              Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period. You can manage or cancel anytime in Settings → [your name] → Subscriptions. Payment is charged to your Apple ID on confirmation of purchase. Any unused portion of a free trial is forfeited when you purchase a subscription to the same plan.
             </Text>
             <View style={styles.legalLinksRow}>
               <TouchableOpacity onPress={() => router.push('/privacy-policy')}>
@@ -244,7 +323,7 @@ export default function SubscriptionScreen() {
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Team hint — passive text only, no link (Apple policy). */}
+        {/* Team hint - passive text only, no link (Apple policy). */}
         {isPro && (
           <Animated.View entering={FadeInDown.delay(400)}>
             <Text style={[styles.teamHint, {color: theme.text.muted}]}>
@@ -296,9 +375,10 @@ const styles = StyleSheet.create({
   planCardTitle: {fontSize: 16, fontWeight: '700'},
   planCardBadge: {paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10},
   planCardBadgeText: {color: '#fff', fontSize: 11, fontWeight: '700'},
-  planCardNote: {fontSize: 13},
-  planCardRight: {alignItems: 'flex-end', gap: 8},
-  planCardPrice: {fontSize: 16, fontWeight: '700'},
+  planCardNote: {fontSize: 13, lineHeight: 18},
+  planCardRight: {alignItems: 'flex-end', gap: 4},
+  planCardPrice: {fontSize: 18, fontWeight: '800'},
+  planCardCadence: {fontSize: 11, fontWeight: '600', marginTop: -2, marginBottom: 4},
   radio: {
     width: 22, height: 22, borderRadius: 11,
     borderWidth: 2, borderColor: '#CBD5E1',
@@ -320,6 +400,15 @@ const styles = StyleSheet.create({
     gap: 8, paddingVertical: 16, borderRadius: 14, borderWidth: 1, marginBottom: 12,
   },
   manageBtnText: {fontSize: 15, fontWeight: '600'},
+  trialDisclosure: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '600',
+    marginTop: 2,
+    marginBottom: 14,
+    textAlign: 'center',
+    paddingHorizontal: 4,
+  },
   legalText: {fontSize: 11, lineHeight: 16, marginTop: 4, marginBottom: 12, textAlign: 'center'},
   legalLinksRow: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginBottom: 12},
   legalLink: {fontSize: 12, textDecorationLine: 'underline'},

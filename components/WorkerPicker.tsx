@@ -89,7 +89,7 @@ export const WorkerPicker = ({
     );
   }
 
-  // Sole trader: no workers at all — show friendly skip message
+  // Sole trader: no workers at all - show friendly skip message
   if (workers.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -106,7 +106,7 @@ export const WorkerPicker = ({
   return (
     <View style={styles.container}>
       <Text style={styles.hint}>
-        Optional — leave unselected to assign to yourself
+        Optional - leave unselected to assign to yourself
       </Text>
       {workers.map((worker) => {
         const isSelected = selectedWorkerIds.includes(worker.id);

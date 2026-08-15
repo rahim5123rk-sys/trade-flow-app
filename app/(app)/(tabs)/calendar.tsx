@@ -17,13 +17,11 @@ import {
 import {Calendar, DateData} from 'react-native-calendars';
 import Animated, {FadeInDown, FadeInRight} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import ProPaywallModal from '../../../components/ProPaywallModal';
 import {SwipeableJobCard} from '../../../components/SwipeableJobCard';
 import {UI} from '../../../constants/theme';
 import {useRealtimeJobs} from '../../../hooks/useRealtime';
 import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
-import {useSubscription} from '../../../src/context/SubscriptionContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
 import {Job} from '../../../src/types';
 import {formatLocalDateKey, formatRelativeDateLabel, toDateString} from '../../../src/utils/dates';
@@ -74,14 +72,7 @@ type CalendarListItem =
 export default function UnifiedCalendarScreen() {
   const {userProfile, user} = useAuth();
   const {theme, isDark} = useAppTheme();
-  const {isPro} = useSubscription();
-  const [showPaywall, setShowPaywall] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      if (!isPro) setShowPaywall(true);
-    }, [isPro])
-  );
+  // Calendar is available to all users (free + Pro) as of 2026-06.
   const insets = useSafeAreaInsets();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -204,7 +195,10 @@ export default function UnifiedCalendarScreen() {
   }, [jobs, selectedDate]);
 
   const weekJobs = useMemo(() => {
-    const start = new Date(selectedDateObj);
+    // Sun-Sat of the selected week — not "selectedDate to Saturday".
+    // The old start = selectedDateObj cut off the days BEFORE the selected
+    // day (e.g. picking Wednesday hid Sun/Mon/Tue from the "This Week" list).
+    const start = new Date(weekDays[0]);
     start.setHours(0, 0, 0, 0);
     const end = new Date(weekDays[6]);
     end.setHours(23, 59, 59, 999);
@@ -215,7 +209,7 @@ export default function UnifiedCalendarScreen() {
         return when >= start.getTime() && when <= end.getTime();
       })
       .sort((a, b) => a.scheduled_date - b.scheduled_date);
-  }, [jobs, selectedDateObj, weekDays]);
+  }, [jobs, weekDays]);
 
   const monthJobs = useMemo(() => {
     return jobs
@@ -444,12 +438,6 @@ export default function UnifiedCalendarScreen() {
 
   return (
     <View style={[styles.container, {paddingTop: insets.top}]}>
-      <ProPaywallModal
-        visible={showPaywall && !isPro}
-        onDismiss={() => {setShowPaywall(false); router.replace('/(app)/dashboard' as any);}}
-        featureTitle="Smart Scheduling"
-        featureDescription="Plan your week with an interactive calendar. See all your jobs at a glance and never double-book."
-      />
       {/* Subtle gradient background */}
       <LinearGradient
         colors={isDark ? [theme.surface.base, theme.surface.base, theme.surface.base] : theme.gradients.appBackground}

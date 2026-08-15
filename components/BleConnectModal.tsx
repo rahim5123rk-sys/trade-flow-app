@@ -31,7 +31,7 @@ interface BleConnectModalProps {
   onClose: () => void;
   /** Called when user wants to use a live value for a field */
   onSelectValue?: (value: string, charUUID: string) => void;
-  /** Called when user taps "Use Readings" in the TPI Analyser — passes current FGA values */
+  /** Called when user taps "Use Readings" in the TPI Analyser - passes current FGA values */
   onUseReadings?: (values: {co: string; co2: string; ratio: string}) => void;
 }
 
@@ -59,6 +59,20 @@ export function BleConnectModal({visible, onClose, onSelectValue, onUseReadings}
   const [expandedService, setExpandedService] = useState<string | null>(null);
   const [monitoredChars, setMonitoredChars] = useState<Set<string>>(new Set());
   const [showAnalyser, setShowAnalyser] = useState(false);
+  const [analyserCountdown, setAnalyserCountdown] = useState(30);
+  const [analyserReady, setAnalyserReady] = useState(false);
+
+  // When the parent hides this modal, force-reset internal state so the
+  // next open is always a clean slate. Prevents stuck "Connect TPI" button
+  // and the analyser warm-up timer carrying over between Low/High measurements.
+  useEffect(() => {
+    if (!visible) {
+      setShowAnalyser(false);
+      setAnalyserReady(false);
+      setAnalyserCountdown(30);
+      setExpandedService(null);
+    }
+  }, [visible]);
 
   const isScanning = connectionStatus === 'scanning';
   const isConnected = connectionStatus === 'connected';
@@ -118,13 +132,68 @@ export function BleConnectModal({visible, onClose, onSelectValue, onUseReadings}
   useEffect(() => {
     if (isConnected && connectedDevice?.model && visible) {
       setShowAnalyser(true);
+      setAnalyserReady(false);
+      setAnalyserCountdown(30);
     }
   }, [isConnected, connectedDevice?.model, visible]);
+
+  // True once the connected analyser has actually emitted at least one usable
+  // FGA reading or any non-"nan" live characteristic value. Used to short-
+  // circuit the 30-second warm-up wait when the device is already initialised
+  // and streaming.
+  const isAnalyserAlreadyStreaming = useMemo(() => {
+    const isUsable = (v: unknown): boolean => {
+      if (typeof v !== 'string') return false;
+      const trimmed = v.trim().toLowerCase();
+      if (!trimmed || trimmed === 'nan' || trimmed === 'inf') return false;
+      // Accept anything that parses to a finite number - that's what the form
+      // fields actually consume.
+      const n = parseFloat(trimmed);
+      return Number.isFinite(n);
+    };
+    if (isUsable(fgaValues.co) || isUsable(fgaValues.co2) || isUsable(fgaValues.ratio)) return true;
+    for (const value of Object.values(liveValues)) {
+      if (isUsable(value)) return true;
+    }
+    return false;
+  }, [fgaValues.co, fgaValues.co2, fgaValues.ratio, liveValues]);
+
+  useEffect(() => {
+    if (!showAnalyser || !connectedDevice?.model || !visible || analyserReady) {
+      return;
+    }
+
+    // Fast path: the analyser is already warm and streaming → skip the wait.
+    if (isAnalyserAlreadyStreaming) {
+      setAnalyserCountdown(0);
+      setAnalyserReady(true);
+      return;
+    }
+
+    const startedAt = Date.now();
+    const readyTimer = setTimeout(() => {
+      setAnalyserCountdown(0);
+      setAnalyserReady(true);
+    }, 30000);
+
+    const timer = setInterval(() => {
+      const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+      const remaining = Math.max(0, 30 - elapsedSeconds);
+      setAnalyserCountdown(remaining);
+    }, 250);
+
+    return () => {
+      clearTimeout(readyTimer);
+      clearInterval(timer);
+    };
+  }, [showAnalyser, connectedDevice?.model, visible, analyserReady, isAnalyserAlreadyStreaming]);
 
   // Reset analyser flag when modal is closed by parent
   useEffect(() => {
     if (!visible) {
       setShowAnalyser(false);
+      setAnalyserReady(false);
+      setAnalyserCountdown(30);
     }
   }, [visible]);
 
@@ -144,6 +213,39 @@ export function BleConnectModal({visible, onClose, onSelectValue, onUseReadings}
 
   // If analyser is active, show the TPI Analyser screen instead.
   // Keep showing it even during 'disconnecting' to avoid a flash of the scanner.
+  if (showAnalyser && connectedDevice?.model && !analyserReady) {
+    return (
+      <Modal
+        visible={visible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={onClose}
+      >
+        <View style={[styles.container, {backgroundColor: bg, paddingTop: insets.top}]}> 
+          <View style={[styles.header, {borderBottomColor: border}]}> 
+            <View style={styles.headerLeft}>
+              <Ionicons name="hourglass-outline" size={22} color={accent} />
+              <Text style={[styles.headerTitle, {color: textPrimary}]}>Initialising analyser</Text>
+            </View>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Ionicons name="close" size={24} color={textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color={accent} />
+            <Text style={[styles.emptyText, {color: textSecondary, marginTop: 18}]}>Initialising analyser…</Text>
+            <Text style={[styles.emptyHint, {color: textMuted, textAlign: 'center', maxWidth: 280}]}>TPI analysers can take up to 30 seconds to warm up and start streaming stable readings.</Text>
+            <View style={[styles.initCountdown, {backgroundColor: cardBg, borderColor: border}]}> 
+              <Text style={[styles.initCountdownValue, {color: textPrimary}]}>{analyserCountdown}s</Text>
+              <Text style={[styles.initCountdownLabel, {color: textMuted}]}>remaining</Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
   if (showAnalyser && connectedDevice?.model) {
     return (
       <TpiAnalyserScreen
@@ -240,7 +342,7 @@ export function BleConnectModal({visible, onClose, onSelectValue, onUseReadings}
                 )}
               </TouchableOpacity>
 
-              {/* Device list — TPI devices sorted to top */}
+              {/* Device list - TPI devices sorted to top */}
               {sortedDevices.length > 0 && (
                 <View style={styles.section}>
                   <Text style={[styles.sectionTitle, {color: textSecondary}]}>
@@ -655,6 +757,26 @@ const styles = StyleSheet.create({
   },
   emptyHint: {
     fontSize: 13,
+  },
+  initCountdown: {
+    marginTop: 18,
+    minWidth: 124,
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  initCountdownValue: {
+    fontSize: 30,
+    fontWeight: '800',
+  },
+  initCountdownLabel: {
+    fontSize: 12,
+    marginTop: 2,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
   // Service cards
   serviceCard: {

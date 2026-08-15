@@ -1,6 +1,6 @@
 // ============================================
 // FILE: components/TpiAnalyserScreen.tsx
-// Full-screen TPI Analyser — opens when a DC710/DC711 connects.
+// Full-screen TPI Analyser - opens when a DC710/DC711 connects.
 //
 // Displays all live FGA readings, device info, fuel type
 // selector, pump start/stop, and a "Use Readings" action.
@@ -37,7 +37,7 @@ import {
 interface TpiAnalyserScreenProps {
   visible: boolean;
   onClose: () => void;
-  /** Called when user taps "Use Readings" — passes current FGA values */
+  /** Called when user taps "Use Readings" - passes current FGA values */
   onUseReadings?: () => void;
 }
 
@@ -143,7 +143,12 @@ export function TpiAnalyserScreen({
     }
     onUseReadings?.();
     onClose();
-  }, [onUseReadings, onClose, pumpOn, connectedDevice, writeChar]);
+    // Disconnect after import so the next "Connect TPI" tap (e.g. for the
+    // High reading after Low was just imported) starts a clean session —
+    // fresh modal state, fresh live values. Avoids stale cross-talk between
+    // the Low and High FGA groups.
+    disconnect().catch(() => { });
+  }, [onUseReadings, onClose, pumpOn, connectedDevice, writeChar, disconnect]);
 
   const handleSelectFuel = useCallback((ft: FuelType) => {
     setFuelType(ft);
@@ -183,8 +188,8 @@ export function TpiAnalyserScreen({
     icon?: string;
     highlight?: boolean;
   }) => {
-    const displayVal = value != null && value !== '' ? String(value) : '—';
-    const isLive = displayVal !== '—';
+    const displayVal = value != null && value !== '' ? String(value) : '-';
+    const isLive = displayVal !== '-';
 
     return (
       <View style={[styles.readingRow, {borderBottomColor: border}]}>

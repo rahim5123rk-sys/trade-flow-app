@@ -127,7 +127,7 @@ export function SiteAddressPicker({onSelect}: SiteAddressPickerProps) {
                   >
                     <Ionicons name="location" size={18} color={UI.text.white} />
                   </LinearGradient>
-                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Select Site Address</Text>
+                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Select SiteAddress / Tenant</Text>
                 </View>
                 <TouchableOpacity
                   style={[styles.modalClose, isDark && {backgroundColor: theme.surface.elevated}]}
@@ -216,7 +216,7 @@ export function SiteAddressPicker({onSelect}: SiteAddressPickerProps) {
 
 /**
  * Upsert a site address after form submission.
- * Call this silently — no UI needed.
+ * Call this silently - no UI needed.
  */
 export async function upsertSiteAddress(
   companyId: string,
@@ -249,7 +249,7 @@ export async function upsertSiteAddress(
       {onConflict: 'company_id,address_line_1,post_code'},
     );
   } catch {
-    // silently fail — this is a convenience feature
+    // silently fail - this is a convenience feature
   }
 }
 

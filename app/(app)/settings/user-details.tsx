@@ -187,7 +187,7 @@ export default function UserDetailsScreen() {
           }
 
           // Step 2: cross-check accepted_gas_safe_terms from profiles table
-          // This column may not exist in all deployments — never throw here
+          // This column may not exist in all deployments - never throw here
           try {
             const {data: profileData} = await supabase
               .from('profiles')

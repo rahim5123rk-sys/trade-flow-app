@@ -12,6 +12,7 @@ import {
   ServiceFinalInfo
 } from '../types/serviceRecord';
 import {cloneSingleApplianceList, mergeCustomerForm, splitPropertyAddress} from './singleApplianceFormUtils';
+import {useSubscription} from './SubscriptionContext';
 
 const DRAFT_KEY = 'service_record_draft_v1';
 
@@ -73,6 +74,9 @@ interface ServiceRecordContextValue extends ServiceRecordState {
 const ServiceRecordContext = createContext<ServiceRecordContextValue | null>(null);
 
 export function ServiceRecordProvider({children}: {children: React.ReactNode}) {
+  // Default the renewal-reminder toggle ON for Pro users (one less tap),
+  // OFF for Starter — reminders are a Pro feature.
+  const {isPro} = useSubscription();
   const [customerForm, setCustomerForm] = useState<CustomerFormData>(EMPTY_CUSTOMER_FORM);
   const [propertyAddressLine1, setPropertyAddressLine1] = useState('');
   const [propertyAddressLine2, setPropertyAddressLine2] = useState('');
@@ -84,7 +88,7 @@ export function ServiceRecordProvider({children}: {children: React.ReactNode}) {
   const todayStr = new Date().toLocaleDateString('en-GB');
   const [serviceDate, setServiceDate] = useState(todayStr);
   const [nextInspectionDate, setNextInspectionDate] = useState('');
-  const [renewalReminderEnabled, setRenewalReminderEnabled] = useState(false);
+  const [renewalReminderEnabled, setRenewalReminderEnabled] = useState(isPro);
   const [customerSignature, setCustomerSignature] = useState('');
   const [certRef, setCertRef] = useState('');
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);

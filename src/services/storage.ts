@@ -30,7 +30,7 @@ export const uploadImage = async (
 
     if (error) throw error;
 
-    // Return the storage path — callers use getSignedUrl() to display
+    // Return the storage path - callers use getSignedUrl() to display
     return `${bucket}:${filePath}`;
   } catch (error) {
     console.error('Supabase Upload Error');
@@ -77,7 +77,7 @@ export const getSignedUrl = async (
   if (ref.startsWith('data:')) return ref;
 
   const parsed = parseStorageRef(ref);
-  if (!parsed) return ref; // Unknown format — return as-is
+  if (!parsed) return ref; // Unknown format - return as-is
 
   const { data, error } = await supabase.storage
     .from(parsed.bucket)

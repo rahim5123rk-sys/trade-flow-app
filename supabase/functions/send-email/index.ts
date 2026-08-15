@@ -115,7 +115,7 @@ serve(async (req) => {
       .map((e: unknown) => typeof e === 'string' ? e.trim().toLowerCase() : '')
       .filter((e: string) => EMAIL_REGEX.test(e))
 
-    const data = await resend.emails.send({
+    const sendResult: any = await resend.emails.send({
       from: `${senderName} <info@gaspilotapp.com>`,
       to: recipients,
       ...(bccRecipients.length ? { bcc: bccRecipients } : {}),
@@ -131,23 +131,43 @@ serve(async (req) => {
         : undefined,
     })
 
-    // Store email event for tracking (best-effort, don't fail the request)
-    if (documentId && data?.id) {
+    // Resend SDK v2.x returns { data: { id }, error } instead of throwing or
+    // returning { id } directly. Read the nested id but fall back to the
+    // flat shape in case the SDK is ever pinned back to v1.
+    const resendId: string | undefined = sendResult?.data?.id ?? sendResult?.id
+    const sendError = sendResult?.error
+
+    if (sendError) {
+      console.error('[send-email] Resend returned error:', sendError)
+      return new Response(
+        JSON.stringify({ error: sendError?.message || 'Email send failed', details: sendError }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 },
+      )
+    }
+
+    // Store one email_event row per recipient so the webhook can match
+    // delivered/opened events back to this email via resend_message_id.
+    if (documentId && resendId) {
       try {
         const rows = recipients.map((r: string) => ({
           document_id: documentId,
-          resend_message_id: data.id,
+          resend_message_id: resendId,
           recipient: r,
           status: 'sent',
         }))
-        await supabaseAdmin.from('email_events').insert(rows)
-      } catch {
-        // Non-critical — don't fail the email send
+        const { error: insertError } = await supabaseAdmin.from('email_events').insert(rows)
+        if (insertError) console.error('[send-email] email_events insert failed:', insertError)
+      } catch (e) {
+        console.error('[send-email] email_events insert threw:', e)
       }
+    } else if (documentId && !resendId) {
+      // Defensive: if we got a documentId but no resend id, log loudly —
+      // otherwise the row would be orphaned and the webhook can't update it.
+      console.warn('[send-email] No resend message id in response — tracker stuck on Sent. Response:', sendResult)
     }
 
-    return new Response(JSON.stringify(data), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(JSON.stringify({ id: resendId, ...sendResult }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     })
   } catch (error) {

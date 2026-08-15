@@ -1,6 +1,6 @@
 // ============================================
 // FILE: app/(app)/jobs/[id]/edit.tsx
-// Glassmorphism edit job modal — full parity with create
+// Glassmorphism edit job modal - full parity with create
 // ============================================
 
 import {Ionicons} from '@expo/vector-icons';

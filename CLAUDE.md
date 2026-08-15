@@ -141,7 +141,7 @@ PDFs are named descriptively when shared or emailed:
 
 | Tier | Price | Access |
 |------|-------|--------|
-| **Starter** (free) | Free | CP12 only (10/month), up to 10 customers, no team/invoices/calendar |
+| **Starter** (free) | Free | CP12 only (20/month), calendar, up to 10 customers, no team/invoices |
 | **Pro Monthly** | £20/month | All 7 form types unlimited, invoices, calendar, team, reminders + 30-day free trial |
 | **Pro Annual** | £179.99/year | Save ~25% vs monthly |
 | **Worker Seat** | £15/month per seat | Add-on: each purchase adds 1 worker slot to company |
@@ -176,12 +176,12 @@ const { isPro, isLoading, currentOffering, purchasePackage, restorePurchases } =
 
 | Feature | Starter | Pro |
 |---------|---------|-----|
-| Gas Safety Certificate (CP12) | ✅ 10/month | ✅ Unlimited |
+| Gas Safety Certificate (CP12) | ✅ 20/month | ✅ Unlimited |
 | Other gas forms (6 types) | ❌ | ✅ Unlimited |
 | Customers | ✅ Up to 10 | ✅ Unlimited |
 | Job tracking | ✅ Basic | ✅ Full |
 | Invoices & quotes | ❌ | ✅ |
-| Smart scheduling / calendar | ❌ | ✅ |
+| Smart scheduling / calendar | ✅ | ✅ |
 | Team / workers management | ❌ | ✅ (seats at £15/mo each) |
 | Renewal reminders | ❌ | ✅ |
 | Custom logo on documents | ❌ | ✅ |

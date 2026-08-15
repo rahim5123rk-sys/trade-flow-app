@@ -130,7 +130,6 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
   return (
     <>
       <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}>
-        <Text style={[styles.sectionTitle, {color: theme.text.title}]}>Site Address &amp; Tenant</Text>
 
         {/* Choose from existing button */}
         <TouchableOpacity
@@ -167,17 +166,16 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
         <Input label="Phone" value={value.tenantPhone} onChangeText={(v: string) => update({tenantPhone: v})} placeholder="Phone number" keyboardType="phone-pad" />
 
         {/* Address inputs */}
-        <Text style={[styles.addressHeading, {color: theme.text.title}]}>Property Address</Text>
-        <Text style={[styles.helpText, {color: theme.text.muted}]}>Line 1, city and postcode are required.</Text>
+        <Text style={[styles.addressHeading, {color: theme.text.title}]}>Address</Text>
 
-        <Input label="Address Line 1" required value={value.addressLine1} onChangeText={(v: string) => update({addressLine1: v})} placeholder="Street address" />
+        <Input label="Address Line 1" value={value.addressLine1} onChangeText={(v: string) => update({addressLine1: v})} placeholder="Street address" />
         <Input label="Address Line 2" value={value.addressLine2} onChangeText={(v: string) => update({addressLine2: v})} placeholder="Flat, floor, building" />
         <View style={styles.row}>
           <View style={{flex: 1}}>
-            <Input label="City / Town" required value={value.city} onChangeText={(v: string) => update({city: v})} placeholder="City" />
+            <Input label="City / Town" value={value.city} onChangeText={(v: string) => update({city: v})} placeholder="City" />
           </View>
           <View style={{flex: 1}}>
-            <Input label="Postcode" required value={value.postCode} onChangeText={(v: string) => update({postCode: v})} placeholder="SW1A 1AA" autoCapitalize="characters" />
+            <Input label="Postcode" value={value.postCode} onChangeText={(v: string) => update({postCode: v})} placeholder="SW1A 1AA" autoCapitalize="characters" />
           </View>
         </View>
 
@@ -185,7 +183,7 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
         {customerAddress && (
           <TouchableOpacity style={styles.copyBtn} onPress={handleUseCustomerAddress} activeOpacity={0.75}>
             <Ionicons name="copy-outline" size={14} color={theme.brand.primary} />
-            <Text style={[styles.copyText, {color: theme.brand.primary}]}>Use customer address</Text>
+            <Text style={[styles.copyText, {color: theme.brand.primary}]}>Use customer / landlord address</Text>
           </TouchableOpacity>
         )}
 
@@ -216,7 +214,7 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
                   >
                     <Ionicons name="location" size={18} color={UI.text.white} />
                   </LinearGradient>
-                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Select Site Address</Text>
+                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Inspection Details</Text>
                 </View>
                 <TouchableOpacity
                   style={[styles.modalClose, isDark && {backgroundColor: theme.surface.elevated}]}

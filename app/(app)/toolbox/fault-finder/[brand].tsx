@@ -109,7 +109,7 @@ export default function BrandLanding() {
           <Animated.View entering={FadeInDown.delay(160).springify()} style={{gap: 12}}>
             {flowcharts.length === 0 ? (
               <EmptyNote
-                text="No dedicated flowcharts for this model yet — check the generic flowcharts under any other brand with flowcharts."
+                text="No dedicated flowcharts for this model yet - check the generic flowcharts under any other brand with flowcharts."
                 theme={theme}
                 isDark={isDark}
               />

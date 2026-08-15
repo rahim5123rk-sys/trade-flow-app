@@ -27,6 +27,7 @@ export function useJobs(options: UseJobsOptions = {}) {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const cursorRef = useRef<number | null>(null);
+  const loadedCountRef = useRef(0);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFirstRender = useRef(true);
 
@@ -55,11 +56,11 @@ export function useJobs(options: UseJobsOptions = {}) {
     return query;
   }, [userProfile?.company_id, assignedTo, statusFilter?.join(',')]);
 
-  const fetchPage = useCallback(async (cursor: number | null, searchTerm?: string, append = false) => {
+  const fetchPage = useCallback(async (cursor: number | null, searchTerm?: string, append = false, limit = PAGE_SIZE) => {
     if (!userProfile?.company_id) return;
 
     try {
-      let query = buildQuery(searchTerm).limit(PAGE_SIZE);
+      let query = buildQuery(searchTerm).limit(limit);
 
       if (cursor) {
         query = query.lt('scheduled_date', cursor);
@@ -71,8 +72,12 @@ export function useJobs(options: UseJobsOptions = {}) {
       if (error) throw error;
 
       const rows = (data || []) as Job[];
-      setJobs(prev => append ? [...prev, ...rows] : rows);
-      setHasMore(rows.length === PAGE_SIZE);
+      setJobs(prev => {
+        const next = append ? [...prev, ...rows] : rows;
+        loadedCountRef.current = next.length;
+        return next;
+      });
+      setHasMore(rows.length === limit);
 
       if (rows.length > 0) {
         cursorRef.current = rows[rows.length - 1].scheduled_date;
@@ -86,10 +91,17 @@ export function useJobs(options: UseJobsOptions = {}) {
     }
   }, [userProfile?.company_id, buildQuery]);
 
-  const refresh = useCallback(() => {
-    setRefreshing(true);
+  // Refetch from the top, but keep as many rows as are already loaded so the
+  // list doesn't shrink (which would throw away the user's scroll position).
+  // `silent: true` skips the loading/refreshing spinners - used for focus
+  // refetches and realtime updates.
+  const refresh = useCallback((opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      if (loadedCountRef.current === 0) setLoading(true);
+      else setRefreshing(true);
+    }
     cursorRef.current = null;
-    fetchPage(null, search.trim() || undefined);
+    fetchPage(null, search.trim() || undefined, false, Math.max(PAGE_SIZE, loadedCountRef.current));
   }, [fetchPage, search]);
 
   const loadMore = useCallback(() => {
@@ -98,7 +110,7 @@ export function useJobs(options: UseJobsOptions = {}) {
     fetchPage(cursorRef.current, search.trim() || undefined, true);
   }, [hasMore, loadingMore, loading, fetchPage, search]);
 
-  // Initial fetch — fires when session AND profile are ready, skips + stops loading if not
+  // Initial fetch - fires when session AND profile are ready, skips + stops loading if not
   useEffect(() => {
     if (!autoFetch || !session || !userProfile?.company_id) {
       setLoading(false);
@@ -132,7 +144,7 @@ export function useJobs(options: UseJobsOptions = {}) {
 
   return {
     jobs,
-    filteredJobs: jobs, // backward compat — consumers already use filteredJobs
+    filteredJobs: jobs, // backward compat - consumers already use filteredJobs
     loading,
     refreshing,
     loadingMore,

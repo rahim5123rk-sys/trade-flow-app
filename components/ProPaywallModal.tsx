@@ -15,7 +15,7 @@ import { useAppTheme } from '../src/context/ThemeContext';
 
 const PRO_PERKS = [
   { icon: 'receipt-outline' as const, label: 'Invoices & quotes' },
-  { icon: 'calendar-outline' as const, label: 'Smart scheduling & calendar' },
+  { icon: 'infinite-outline' as const, label: 'Unlimited gas safety certificates' },
   { icon: 'people-outline' as const, label: 'Unlimited team members' },
   { icon: 'person-add-outline' as const, label: 'Unlimited customers' },
   { icon: 'notifications-outline' as const, label: 'Renewal reminders' },

@@ -76,10 +76,6 @@ export default function CommissioningIndex() {
   }, [hydrateForEdit, hydrateFromDuplicate]);
 
   const handleNext = () => {
-    if (!propertyAddressLine1.trim() || !propertyCity.trim() || !propertyPostCode.trim()) {
-      Alert.alert('Missing Info', 'Address Line 1, City and Postcode are required.');
-      return;
-    }
     router.push('/(app)/forms/commissioning/details' as any);
   };
 

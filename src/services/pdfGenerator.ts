@@ -162,7 +162,7 @@ export const generateJobSheet = async (job: JobData) => {
       ${job.customer_snapshot?.email ? `<div class="addr-text">${esc(job.customer_snapshot.email)}</div>` : ''}
     </div>
     <div class="addr-box text-right">
-      <div class="addr-header" style="border-color:transparent;">Site Address</div>
+      <div class="addr-header" style="border-color:transparent;">SiteAddress / Tenant</div>
       <div class="addr-text">${esc(job.customer_snapshot?.address || 'No Address')}</div>
       <div class="addr-text" style="margin-top:4px; font-weight:600;">Job Date: ${dateStr}</div>
     </div>

@@ -1,4 +1,4 @@
-// Integrations — Pro only. Today: Xero. More to come (QuickBooks, FreeAgent).
+// Integrations - Pro only. Today: Xero. More to come (QuickBooks, FreeAgent).
 //
 // OAuth flow:
 //   1. Call edge fn xero-oauth-start → returns auth URL
@@ -194,7 +194,7 @@ export default function IntegrationsScreen() {
                   <Text style={[styles.statusText, {color: theme.text.muted}]}>Not connected</Text>
                 </View>
                 <Text style={[styles.tenantText, {color: theme.text.muted, marginBottom: 14}]}>
-                  When connected, every invoice you send is automatically created in Xero as a draft — ready for you to approve.
+                  When connected, every invoice you send is automatically created in Xero as a draft - ready for you to approve.
                 </Text>
                 <TouchableOpacity
                   style={[styles.connectBtn, (connecting || !isAdmin) && {opacity: 0.6}]}

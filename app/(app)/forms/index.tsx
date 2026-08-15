@@ -1,6 +1,6 @@
 // ============================================
 // FILE: app/(app)/forms/index.tsx
-// Forms Hub – Browse & create gas forms
+// Certificates Hub – Browse & create certificates
 // ============================================
 
 import {Ionicons} from '@expo/vector-icons';
@@ -157,8 +157,8 @@ export default function FormsHubScreen() {
       <ProPaywallModal
         visible={showPaywall}
         onDismiss={() => setShowPaywall(false)}
-        featureTitle="All Gas Forms"
-        featureDescription="Starter plan includes Gas Safety Certificates only. Upgrade to Pro for all 7 form types, unlimited."
+        featureTitle="All Certificates"
+        featureDescription="Starter plan includes Gas Safety Certificates only. Upgrade to Pro for all 7 certificate types, unlimited."
       />
       <LinearGradient
         colors={theme.gradients.appBackground}
@@ -174,7 +174,7 @@ export default function FormsHubScreen() {
         <Animated.View entering={FadeIn.duration(300)} style={styles.header}>
           <GlassIconButton onPress={() => router.back()} />
           <View>
-            <Text style={[styles.title, {color: theme.text.title}]}>Gas Forms</Text>
+            <Text style={[styles.title, {color: theme.text.title}]}>Gas Certificates</Text>
             <Text style={[styles.subtitle, {color: theme.text.muted}]}>
               Create certificates, notices & reports
             </Text>

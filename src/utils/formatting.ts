@@ -96,8 +96,8 @@ export function formatPhone(phone: string | undefined | null): string {
 
 /**
  * Generate a job reference string.
- * generateReference(42) → "TF-2025-0042"
+ * generateReference(42) → "JR-0042"
  */
 export function generateReference(sequenceNumber: number): string {
-  return `TF-${new Date().getFullYear()}-${String(sequenceNumber).padStart(4, '0')}`;
+  return `JR-${String(sequenceNumber).padStart(4, '0')}`;
 }

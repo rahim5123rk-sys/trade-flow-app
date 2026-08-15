@@ -30,7 +30,9 @@ import JobAcceptModal from '../../../../../components/JobAcceptModal';
 import JobPartsSection from '../../../../../components/JobPartsSection';
 import {SignaturePad} from '../../../../../components/SignaturePad';
 import {Colors, UI} from '../../../../../constants/theme';
-import {DS} from '../../../../../constants/designSystem';
+import {DS, secondaryColors, tabular} from '../../../../../constants/designSystem';
+import StatusPill from '../../../../../components/ui/StatusPill';
+import Copyable from '../../../../../components/ui/Copyable';
 import {supabase} from '../../../../../src/config/supabase';
 import {useAuth} from '../../../../../src/context/AuthContext';
 import {useAppTheme} from '../../../../../src/context/ThemeContext';
@@ -430,6 +432,7 @@ export default function JobDetailScreen() {
   };
   const customerName = resolvedCustomer.name;
   const jobAddress = resolvedCustomer.address;
+  const sec = secondaryColors(isDark);
 
   return (
     <View style={styles.root}>
@@ -457,16 +460,13 @@ export default function JobDetailScreen() {
         {/* ─── Details card (everything customer-facing) ─── */}
         <Animated.View entering={FadeInDown.delay(50).duration(400)}>
           <View style={[styles.glassCard, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
-            {/* Top row: status pill + corner reference badge */}
+            {/* Top row: status pill + corner reference badge (grey, tap-to-copy) */}
             <View style={styles.titleTopRow}>
-              <View style={[styles.statusPill, {backgroundColor: `${status.color}18`}]}>
-                <Ionicons name={status.icon} size={13} color={status.color} />
-                <Text style={[styles.statusText, {color: status.color}]}>{status.label}</Text>
-              </View>
+              <StatusPill status={job.status} label={status.label} />
               {job.reference ? (
-                <View style={[styles.refBadge, isDark && {backgroundColor: JOB_DETAIL_TINTS.primarySoft, borderColor: JOB_DETAIL_TINTS.primaryBorder}]}>
-                  <Text style={[styles.refBadgeText, isDark && {color: theme.brand.primary}]} numberOfLines={1}>{job.reference}</Text>
-                </View>
+                <Copyable value={job.reference}>
+                  <StatusPill label={job.reference} muted textStyle={tabular} />
+                </Copyable>
               ) : null}
             </View>
 
@@ -495,13 +495,13 @@ export default function JobDetailScreen() {
                       hitSlop={8}
                       style={styles.phoneCallBtn}
                     >
-                      <Text style={[styles.customerInfoValue, styles.phoneCallText, {color: isDark ? theme.brand.primary : UI.brand.primary}]}>
+                      <Text style={[styles.customerInfoValue, styles.phoneCallText, {color: DS.accent}]}>
                         {resolvedCustomer.phone}
                       </Text>
-                      <Ionicons name="call" size={14} color={isDark ? theme.brand.primary : UI.brand.primary} />
+                      <Ionicons name="call" size={14} color={DS.accent} />
                     </TouchableOpacity>
                   ) : (
-                    <Text style={[styles.customerInfoValue, isDark && {color: theme.text.body}]}>Not provided</Text>
+                    <Text style={[styles.customerInfoValue, styles.notProvided]}>Not provided</Text>
                   )}
                 </View>
                 <View style={styles.customerInfoRow}>
@@ -605,20 +605,20 @@ export default function JobDetailScreen() {
 
             <View style={styles.docActionsRow}>
               <TouchableOpacity
-                style={[styles.docActionBtn, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.glass.border}]}
+                style={[styles.docActionBtn, {backgroundColor: sec.bg, borderColor: 'transparent'}]}
                 onPress={() => setShowAttachModal(true)}
                 activeOpacity={0.75}
               >
-                <Ionicons name="attach" size={14} color={isDark ? theme.brand.primary : UI.brand.primary} />
-                <Text style={[styles.attachActionText, {color: isDark ? theme.brand.primary : UI.brand.primary}]}>Attach</Text>
+                <Ionicons name="attach" size={14} color={sec.text} />
+                <Text style={[styles.attachActionText, {color: sec.text}]}>Attach</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.docActionBtn, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.glass.border}]}
+                style={[styles.docActionBtn, {backgroundColor: sec.bg, borderColor: 'transparent'}]}
                 onPress={() => startAttachedForm('/(app)/forms')}
                 activeOpacity={0.75}
               >
-                <Ionicons name="add-circle-outline" size={14} color={isDark ? theme.brand.primary : UI.brand.primary} />
-                <Text style={[styles.attachActionText, {color: isDark ? theme.brand.primary : UI.brand.primary}]}>Create New</Text>
+                <Ionicons name="add-circle-outline" size={14} color={sec.text} />
+                <Text style={[styles.attachActionText, {color: sec.text}]}>Create New</Text>
               </TouchableOpacity>
             </View>
 
@@ -1058,7 +1058,11 @@ const styles = StyleSheet.create({
   phoneCallText: {
     flex: 0,
     fontWeight: '700',
-    textDecorationLine: 'underline',
+    fontVariant: ['tabular-nums'],
+  },
+  notProvided: {
+    fontStyle: 'italic',
+    color: '#9CA3AF',
   },
   addressHeaderRow: {
     flexDirection: 'row',
@@ -1320,6 +1324,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: UI.text.body,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   whenDivider: {
     width: 1,

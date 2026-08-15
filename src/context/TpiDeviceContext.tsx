@@ -3,7 +3,7 @@
 // React Context for TPI BLE gas analyser connection
 //
 // Provides:
-// - BLE scanning (all devices — discovery mode)
+// - BLE scanning (all devices - discovery mode)
 // - Connect / disconnect
 // - Service & characteristic discovery (explorer)
 // - Live monitoring of any characteristic
@@ -69,7 +69,7 @@ interface TpiDeviceContextValue {
   /** Map of characteristic UUID → latest value */
   liveValues: Record<string, string>;
 
-  /** Latest complete reading (raw + calculated) — used in production mode */
+  /** Latest complete reading (raw + calculated) - used in production mode */
   latestReading: TpiCompleteReading | null;
 
   /** Pre-formatted FGA values ready to drop into form fields */

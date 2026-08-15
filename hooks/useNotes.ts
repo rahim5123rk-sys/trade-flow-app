@@ -74,7 +74,7 @@ export function useNotes() {
     fetchPage(offsetRef.current, search.trim() || undefined, true);
   }, [hasMore, loadingMore, loading, fetchPage, search]);
 
-  // Initial fetch — fires when session AND profile are ready, skips + stops loading if not
+  // Initial fetch - fires when session AND profile are ready, skips + stops loading if not
   useEffect(() => {
     if (!session || !userProfile?.company_id || !user?.id) {
       setLoading(false);

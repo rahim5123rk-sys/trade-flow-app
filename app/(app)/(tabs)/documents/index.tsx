@@ -26,7 +26,8 @@ import Animated, {FadeInDown, FadeInRight} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {Colors, UI} from '../../../../constants/theme';
-import {useDocuments} from '../../../../hooks/useDocuments';
+import {tabular} from '../../../../constants/designSystem';
+import {useDocuments, type DocumentSortKey} from '../../../../hooks/useDocuments';
 import {supabase} from '../../../../src/config/supabase';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
@@ -34,31 +35,49 @@ import {Document} from '../../../../src/types';
 
 // ─── Constants ──────────────────────────────────────────────────
 
+const DOCUMENTS_PALETTE = {
+  primary: UI.brand.primary,
+  surface: UI.text.white,
+  ink: UI.text.title,
+  warning: UI.status.pending,
+} as const;
+
+const DOCUMENTS_ICON_COLOR = DOCUMENTS_PALETTE.primary;
+
+const DOCUMENTS_TINTS = {
+  primarySoft: '#EEF5FF',
+  primaryBorder: '#C7D2FE',
+  warningSoft: '#FFF7ED',
+  warningBorder: '#FCD34D',
+  inkSoft: '#F3F4F6',
+  inkBorder: 'rgba(15,23,42,0.08)',
+} as const;
+
 const STATUS_COLORS: Record<string, {color: string; bg: string}> = {
-  Draft: {color: UI.text.muted, bg: UI.surface.elevated},
-  Sent: {color: UI.brand.accent, bg: '#eff6ff'},
-  Accepted: {color: '#15803d', bg: '#f0fdf4'},
-  Declined: {color: UI.brand.danger, bg: '#fef2f2'},
-  Unpaid: {color: '#c2410c', bg: '#fff7ed'},
-  Paid: {color: '#047857', bg: '#f0fdf4'},
-  Overdue: {color: UI.brand.danger, bg: '#fef2f2'},
-  Issued: {color: '#0284c7', bg: '#f0f9ff'},
+  Draft: {color: DOCUMENTS_PALETTE.ink, bg: DOCUMENTS_TINTS.inkSoft},
+  Sent: {color: DOCUMENTS_PALETTE.primary, bg: DOCUMENTS_TINTS.primarySoft},
+  Accepted: {color: DOCUMENTS_PALETTE.primary, bg: DOCUMENTS_TINTS.primarySoft},
+  Declined: {color: DOCUMENTS_PALETTE.warning, bg: DOCUMENTS_TINTS.warningSoft},
+  Unpaid: {color: DOCUMENTS_PALETTE.warning, bg: DOCUMENTS_TINTS.warningSoft},
+  Paid: {color: DOCUMENTS_PALETTE.primary, bg: DOCUMENTS_TINTS.primarySoft},
+  Overdue: {color: DOCUMENTS_PALETTE.warning, bg: DOCUMENTS_TINTS.warningSoft},
+  Issued: {color: DOCUMENTS_PALETTE.primary, bg: DOCUMENTS_TINTS.primarySoft},
 };
 
 const GAS_BADGE_STYLES = {
-  default: {bg: '#F3F4F6', text: '#374151'},
-  cp12: {bg: '#EEF5FF', text: '#1D4ED8'},
-  service: {bg: '#ECFDF5', text: '#047857'},
-  commissioning: {bg: '#F5F3FF', text: '#7C3AED'},
-  decommissioning: {bg: '#F8FAFC', text: '#475569'},
-  warning: {bg: '#FEF2F2', text: '#B91C1C'},
-  breakdown: {bg: '#FFF7ED', text: '#C2410C'},
-  install: {bg: '#EFF6FF', text: '#1D4ED8'},
+  default: {bg: DOCUMENTS_TINTS.inkSoft, text: DOCUMENTS_PALETTE.ink},
+  cp12: {bg: DOCUMENTS_TINTS.primarySoft, text: DOCUMENTS_PALETTE.primary},
+  service: {bg: DOCUMENTS_TINTS.primarySoft, text: DOCUMENTS_PALETTE.primary},
+  commissioning: {bg: DOCUMENTS_TINTS.primarySoft, text: DOCUMENTS_PALETTE.primary},
+  decommissioning: {bg: DOCUMENTS_TINTS.inkSoft, text: DOCUMENTS_PALETTE.ink},
+  warning: {bg: DOCUMENTS_TINTS.warningSoft, text: DOCUMENTS_PALETTE.warning},
+  breakdown: {bg: DOCUMENTS_TINTS.warningSoft, text: DOCUMENTS_PALETTE.warning},
+  install: {bg: DOCUMENTS_TINTS.primarySoft, text: DOCUMENTS_PALETTE.primary},
 } as const;
 
 const DOC_TYPE_BADGE_STYLES = {
-  invoice: {bg: '#FFF7ED', text: '#C2410C'},
-  quote: {bg: '#F5F3FF', text: '#7C3AED'},
+  invoice: {bg: DOCUMENTS_TINTS.warningSoft, text: DOCUMENTS_PALETTE.warning},
+  quote: {bg: DOCUMENTS_TINTS.primarySoft, text: DOCUMENTS_PALETTE.primary},
 } as const;
 
 const GLASS_BG = Platform.OS === 'ios' ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.92)';
@@ -89,7 +108,7 @@ const FILTER_OPTIONS: {key: DocumentFilterKey; label: string; icon: keyof typeof
 
 // ─── Helpers ────────────────────────────────────────────────────
 
-// All known gas form kinds — covers both registered and future types.
+// All known gas form kinds - covers both registered and future types.
 // Any document whose payment_info.kind matches this set is treated as a gas form.
 const GAS_FORM_KINDS = new Set<string>([
   'cp12',
@@ -145,7 +164,7 @@ const formatDisplayDate = (value?: string | null): string | null => {
 const getDueTone = (value?: string | null) => {
   if (!value) return {color: UI.text.muted, urgent: false};
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return {color: '#B45309', urgent: true};
+  if (Number.isNaN(parsed.getTime())) return {color: DOCUMENTS_PALETTE.warning, urgent: true};
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -153,8 +172,8 @@ const getDueTone = (value?: string | null) => {
 
   const diffDays = Math.ceil((parsed.getTime() - today.getTime()) / 86400000);
 
-  if (diffDays < 0) return {color: UI.brand.danger, urgent: true};
-  if (diffDays <= 7) return {color: '#B45309', urgent: true};
+  if (diffDays < 0) return {color: DOCUMENTS_PALETTE.warning, urgent: true};
+  if (diffDays <= 7) return {color: DOCUMENTS_PALETTE.warning, urgent: true};
   return {color: UI.text.muted, urgent: false};
 };
 
@@ -270,9 +289,33 @@ export default function DocumentsHubScreen() {
   const glassBorder = isDark ? theme.glass.border : GLASS_BORDER;
   const [selectedFilters, setSelectedFilters] = useState<DocumentFilterKey[]>([]);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showSortModal, setShowSortModal] = useState(false);
+  const [sortBy, setSortBy] = useState<DocumentSortKey>('updated_at_desc');
   const [selectedView, setSelectedView] = useState<'landing' | 'certificates' | 'invoices'>('landing');
+
+  // The view defines a HARD scope on document types that the user cannot
+  // escape via the filter modal. In the Invoices & Quotes view the list must
+  // only ever contain invoice and quote rows - even if the user clears all
+  // filters in the modal - and the certificates view must never include
+  // invoices/quotes. The filter modal still lets the user narrow within that
+  // scope (e.g. just CP12s on the certs view, or just quotes on the invoices
+  // view).
+  const effectiveFilters = useMemo<DocumentFilterKey[] | undefined>(() => {
+    if (selectedView === 'invoices') {
+      const inScope = selectedFilters.filter((k) => k === 'invoice' || k === 'quote');
+      return inScope.length > 0 ? inScope : ['invoice', 'quote'];
+    }
+    if (selectedView === 'certificates') {
+      const certKeys: DocumentFilterKey[] = ['cp12', 'service_record', 'commissioning', 'decommissioning', 'warning_notice', 'breakdown_report', 'installation_cert'];
+      const inScope = selectedFilters.filter((k) => certKeys.includes(k));
+      return inScope.length > 0 ? inScope : certKeys;
+    }
+    return selectedFilters.length > 0 ? selectedFilters : undefined;
+  }, [selectedView, selectedFilters]);
+
   const {documents, loading, refreshing, loadingMore, hasMore, search: searchQuery, setSearch: setSearchQuery, refresh: fetchDocuments, onRefresh, loadMore, removeDocument} = useDocuments({
-    typeFilters: selectedFilters.length > 0 ? selectedFilters : undefined,
+    typeFilters: effectiveFilters,
+    sortBy,
   });
 
   const handleDelete = (doc: Document) => {
@@ -317,16 +360,29 @@ export default function DocumentsHubScreen() {
   const actionNeededCount = documents.filter((d) => ['Draft', 'Unpaid', 'Overdue', 'Declined'].includes(d.status)).length;
   const activeFilterLabels = FILTER_OPTIONS.filter((option) => selectedFilters.includes(option.key)).map((option) => option.label);
 
+  // Filter modal should only offer types relevant to the current view. In the
+  // Invoices & Quotes view it's confusing to see CP12 / commissioning checkboxes
+  // (they can't appear in the list anyway), and same for the certificates view.
+  const visibleFilterOptions = useMemo(() => {
+    if (selectedView === 'invoices') {
+      return FILTER_OPTIONS.filter((o) => o.key === 'invoice' || o.key === 'quote');
+    }
+    if (selectedView === 'certificates') {
+      return FILTER_OPTIONS.filter((o) => o.key !== 'invoice' && o.key !== 'quote');
+    }
+    return FILTER_OPTIONS;
+  }, [selectedView]);
+
   // ─── Landing Stats ────────────────────────────────────────────
 
   const landingStats = useMemo(() => {
-    const revenue = documents
-      .filter((d) => d.type === 'invoice' && !isGasFormDocument(d) && d.status === 'Paid')
-      .reduce((sum, d) => sum + (parseFloat(String(d.total)) || 0), 0);
+    const invoices = documents.filter((d) => d.type === 'invoice' && !isGasFormDocument(d));
+    const sumOf = (list: Document[]) => list.reduce((sum, d) => sum + (parseFloat(String(d.total)) || 0), 0);
 
-    const unpaidCount = documents.filter(
-      (d) => d.type === 'invoice' && !isGasFormDocument(d) && (d.status === 'Unpaid' || d.status === 'Overdue')
-    ).length;
+    const total = sumOf(invoices);
+    const paid = sumOf(invoices.filter((d) => d.status === 'Paid'));
+    const unpaid = sumOf(invoices.filter((d) => d.status === 'Unpaid' || d.status === 'Overdue'));
+    const overdue = sumOf(invoices.filter((d) => d.status === 'Overdue'));
 
     const currentYear = new Date().getFullYear();
     const gasCertsYTD = documents.filter((d) => {
@@ -336,8 +392,18 @@ export default function DocumentsHubScreen() {
       return new Date(createdAt).getFullYear() === currentYear;
     }).length;
 
-    return {revenue, gasCertsYTD, outstanding: actionNeededCount};
-  }, [documents]);
+    return {
+      revenue: total,
+      revenueBreakdown: {total, paid, unpaid, overdue, count: invoices.length},
+      gasCertsYTD,
+      outstanding: actionNeededCount,
+    };
+  }, [documents, actionNeededCount]);
+
+  const [showRevenueModal, setShowRevenueModal] = useState(false);
+
+  const formatMoney = (amount: number) =>
+    `\u00A3${amount.toLocaleString('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
   // ─── View Navigation ─────────────────────────────────────────
 
@@ -375,7 +441,13 @@ export default function DocumentsHubScreen() {
     const referenceText = getDocumentReference(item);
     const typeLabel = getDocumentTypeLabel(item);
     const metadataParts = [item.customer_snapshot?.name, referenceText].filter(Boolean);
-    const createdDate = formatDisplayDate((item as any).created_at || item.date);
+    // Show the most-recent-edit date on the card. Engineers often draft a
+    // document weeks before sending - when they come back and edit it, that's
+    // the date they care about, not when it was first created. Falls back to
+    // created_at / date for older rows before the updated_at column existed.
+    const cardDate = formatDisplayDate(
+      (item as any).updated_at || (item as any).created_at || item.date,
+    );
     const dueDate = formatDisplayDate(item.expiry_date);
     const dueTone = getDueTone(item.expiry_date);
 
@@ -473,7 +545,7 @@ export default function DocumentsHubScreen() {
             <View style={st.cardBody}>
               <View style={st.cardTopRow}>
                 <View style={[st.typeIcon, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6'}]}>
-                  <Ionicons name={cardConfig.icon} size={18} color={isDark ? theme.text.bodyLight : '#4B5563'} />
+                  <Ionicons name={cardConfig.icon} size={18} color={DOCUMENTS_ICON_COLOR} />
                 </View>
                 <View style={st.cardContent}>
                   <Text style={[st.cardAddress, {color: theme.text.title}]} numberOfLines={1}>
@@ -494,7 +566,7 @@ export default function DocumentsHubScreen() {
 
               <View style={[st.cardBottomRow, isDark && {borderTopColor: theme.surface.divider}]}>
                 <Text style={[st.cardDate, {color: theme.text.muted}]}>
-                  {createdDate || '—'}
+                  {cardDate || '-'}
                 </Text>
                 {dueDate ? (
                   <Text style={[st.cardDueDate, {color: isDark && !dueTone.urgent ? theme.text.bodyLight : dueTone.color}]}>
@@ -528,29 +600,37 @@ export default function DocumentsHubScreen() {
     >
       {/* Stats Row */}
       <Animated.View entering={FadeInDown.delay(100).springify()} style={st.statsGrid}>
-        <View style={[st.statCard, {backgroundColor: isDark ? theme.glass.bg : GLASS_BG, borderColor: isDark ? theme.glass.border : GLASS_BORDER}]}>
-          <View style={[st.statIconWrap, {backgroundColor: isDark ? 'rgba(5,150,105,0.15)' : '#ECFDF5'}]}>
-            <Ionicons name="cash-outline" size={18} color="#059669" />
+        <TouchableOpacity
+          style={[st.statCard, {backgroundColor: isDark ? theme.glass.bg : GLASS_BG, borderColor: isDark ? theme.glass.border : GLASS_BORDER}]}
+          activeOpacity={0.75}
+          onPress={() => setShowRevenueModal(true)}
+        >
+          <View style={[st.statIconWrap, {backgroundColor: DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="cash-outline" size={18} color={DOCUMENTS_ICON_COLOR} />
           </View>
-          <Text style={[st.statValue, {color: theme.text.title}]}>{formatRevenue(landingStats.revenue)}</Text>
+          <Text style={[st.statValue, tabular, {color: theme.text.title}]}>{formatRevenue(landingStats.revenue)}</Text>
           <Text style={[st.statLabel, {color: theme.text.muted}]}>Revenue</Text>
-        </View>
+        </TouchableOpacity>
 
         <View style={[st.statCard, {backgroundColor: isDark ? theme.glass.bg : GLASS_BG, borderColor: isDark ? theme.glass.border : GLASS_BORDER}]}>
-          <View style={[st.statIconWrap, {backgroundColor: isDark ? 'rgba(5,150,105,0.15)' : '#ECFDF5'}]}>
-            <Ionicons name="shield-checkmark-outline" size={18} color="#059669" />
+          <View style={[st.statIconWrap, {backgroundColor: isDark ? DOCUMENTS_TINTS.primarySoft : DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={DOCUMENTS_ICON_COLOR} />
           </View>
           <Text style={[st.statValue, {color: theme.text.title}]}>{landingStats.gasCertsYTD} <Text style={st.statYtd}>YTD</Text></Text>
           <Text style={[st.statLabel, {color: theme.text.muted}]}>Gas Certs</Text>
         </View>
 
-        <View style={[st.statCard, {backgroundColor: isDark ? theme.glass.bg : GLASS_BG, borderColor: isDark ? theme.glass.border : GLASS_BORDER}]}>
-          <View style={[st.statIconWrap, {backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : '#FEF2F2'}]}>
-            <Ionicons name="flag-outline" size={18} color={UI.brand.danger} />
+        <TouchableOpacity
+          style={[st.statCard, {backgroundColor: isDark ? theme.glass.bg : GLASS_BG, borderColor: isDark ? theme.glass.border : GLASS_BORDER}]}
+          activeOpacity={0.75}
+          onPress={() => handleViewSelect('invoices')}
+        >
+          <View style={[st.statIconWrap, {backgroundColor: DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="flag-outline" size={18} color={DOCUMENTS_ICON_COLOR} />
           </View>
-          <Text style={[st.statValue, {color: theme.text.title}]}>{landingStats.outstanding}</Text>
+          <Text style={[st.statValue, tabular, {color: theme.text.title}]}>{landingStats.outstanding}</Text>
           <Text style={[st.statLabel, {color: theme.text.muted}]}>Outstanding</Text>
-        </View>
+        </TouchableOpacity>
       </Animated.View>
 
       {/* Navigation Cards */}
@@ -560,12 +640,12 @@ export default function DocumentsHubScreen() {
           activeOpacity={0.7}
           onPress={() => handleViewSelect('certificates')}
         >
-          <View style={[st.navCardIcon, {backgroundColor: isDark ? 'rgba(5,150,105,0.15)' : '#ECFDF5'}]}>
-            <Ionicons name="shield-checkmark-outline" size={28} color="#059669" />
+          <View style={[st.navCardIcon, {backgroundColor: DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="shield-checkmark-outline" size={28} color={DOCUMENTS_ICON_COLOR} />
           </View>
           <View style={st.navCardContent}>
             <Text style={[st.navCardTitle, {color: theme.text.title}]}>View Certificates</Text>
-            <Text style={[st.navCardSubtitle, {color: theme.text.muted}]}>LGSRs, service records & gas forms</Text>
+            <Text style={[st.navCardSubtitle, {color: theme.text.muted}]}>LGSRs, service records & certificates</Text>
           </View>
           <Ionicons name="chevron-forward" size={22} color={theme.text.muted} />
         </TouchableOpacity>
@@ -575,8 +655,8 @@ export default function DocumentsHubScreen() {
           activeOpacity={0.7}
           onPress={() => handleViewSelect('invoices')}
         >
-          <View style={[st.navCardIcon, {backgroundColor: isDark ? 'rgba(0,102,255,0.15)' : '#EFF6FF'}]}>
-            <Ionicons name="receipt-outline" size={28} color="#0066FF" />
+          <View style={[st.navCardIcon, {backgroundColor: DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="receipt-outline" size={28} color={DOCUMENTS_ICON_COLOR} />
           </View>
           <View style={st.navCardContent}>
             <Text style={[st.navCardTitle, {color: theme.text.title}]}>View Invoices & Quotes</Text>
@@ -590,8 +670,8 @@ export default function DocumentsHubScreen() {
           activeOpacity={0.7}
           onPress={() => router.push('/(app)/customers' as any)}
         >
-          <View style={[st.navCardIcon, {backgroundColor: isDark ? 'rgba(139,92,246,0.15)' : '#F5F3FF'}]}>
-            <Ionicons name="people-outline" size={28} color="#8B5CF6" />
+          <View style={[st.navCardIcon, {backgroundColor: DOCUMENTS_TINTS.primarySoft}]}>
+            <Ionicons name="people-outline" size={28} color={DOCUMENTS_ICON_COLOR} />
           </View>
           <View style={st.navCardContent}>
             <Text style={[st.navCardTitle, {color: theme.text.title}]}>Customers</Text>
@@ -601,41 +681,7 @@ export default function DocumentsHubScreen() {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Quick Create */}
-      <Animated.View entering={FadeInDown.delay(300).springify()} style={st.createRow}>
-        <TouchableOpacity
-          style={st.createBtn}
-          activeOpacity={0.75}
-          onPress={() => router.push('/(app)/invoice' as any)}
-        >
-          <View style={[st.createCircle, {backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : '#E7EEF9'}]}>
-            <Ionicons name="receipt" size={20} color={isDark ? theme.text.title : '#111111'} />
-          </View>
-          <Text style={[st.createBtnText, {color: theme.text.body}]}>New Invoice</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={st.createBtn}
-          activeOpacity={0.75}
-          onPress={() => router.push('/(app)/quote' as any)}
-        >
-          <View style={[st.createCircle, {backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : '#F5EEDD'}]}>
-            <Ionicons name="document-text" size={20} color={isDark ? theme.text.title : '#111111'} />
-          </View>
-          <Text style={[st.createBtnText, {color: theme.text.body}]}>New Quote</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={st.createBtn}
-          activeOpacity={0.75}
-          onPress={() => router.push('/(app)/forms' as any)}
-        >
-          <View style={[st.createCircle, {backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : '#E8F3EC'}]}>
-            <Ionicons name="flame-outline" size={20} color={isDark ? theme.text.title : '#111111'} />
-          </View>
-          <Text style={[st.createBtnText, {color: theme.text.body}]}>New Gas Form</Text>
-        </TouchableOpacity>
-      </Animated.View>
+      {/* Quick Create row removed — duplicated the + tab sheet. */}
     </ScrollView>
   );
 
@@ -672,21 +718,35 @@ export default function DocumentsHubScreen() {
       </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(150).springify()} style={st.filterToolbar}>
-        <TouchableOpacity
-          style={[st.filterButton, {backgroundColor: glassBg, borderColor: glassBorder}]}
-          activeOpacity={0.75}
-          onPress={() => setShowFilterModal(true)}
-        >
-          <View style={st.filterButtonLeft}>
-            <Ionicons name="options-outline" size={18} color={theme.text.title} />
-            <Text style={[st.filterButtonText, {color: theme.text.title}]}>Filter document types</Text>
-          </View>
-          <View style={[st.filterCountPill, {backgroundColor: isDark ? theme.surface.elevated : UI.surface.elevated}]}>
-            <Text style={[st.filterCountText, {color: theme.text.body}]}>
-              {selectedFilters.length || 'All'}
+        <View style={st.filterToolbarRow}>
+          <TouchableOpacity
+            style={[st.filterButton, {backgroundColor: glassBg, borderColor: glassBorder, flex: 1}]}
+            activeOpacity={0.75}
+            onPress={() => setShowFilterModal(true)}
+          >
+            <View style={st.filterButtonLeft}>
+              <Ionicons name="options-outline" size={18} color={theme.text.title} />
+              <Text style={[st.filterButtonText, {color: theme.text.title}]} numberOfLines={1}>Filter</Text>
+            </View>
+            <View style={[st.filterCountPill, {backgroundColor: isDark ? theme.surface.elevated : UI.surface.elevated}]}>
+              <Text style={[st.filterCountText, {color: theme.text.body}]}>
+                {selectedFilters.length || 'All'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[st.sortButton, {backgroundColor: glassBg, borderColor: glassBorder}]}
+            activeOpacity={0.75}
+            onPress={() => setShowSortModal(true)}
+            accessibilityLabel="Change sort order"
+          >
+            <Ionicons name="swap-vertical" size={18} color={theme.text.title} />
+            <Text style={[st.sortButtonText, {color: theme.text.title}]} numberOfLines={1}>
+              {sortBy === 'updated_at_desc' ? 'Last modified' : sortBy === 'created_at_desc' ? 'Newest' : 'Oldest'}
             </Text>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </View>
 
         {activeFilterLabels.length > 0 ? (
           <FlatList
@@ -788,11 +848,6 @@ export default function DocumentsHubScreen() {
                 <Text style={[st.screenTitle, {color: theme.text.title}]}>Documents</Text>
                 <Text style={[st.screenSubtitle, {color: theme.text.muted}]}>Certificates, invoices & quotes</Text>
               </View>
-              <View style={[st.summaryBadge, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6'}]}>
-                <Text style={[st.summaryBadgeText, {color: theme.text.title}]}>
-                  {actionNeededCount} Outstanding
-                </Text>
-              </View>
             </Animated.View>
           )}
 
@@ -818,7 +873,7 @@ export default function DocumentsHubScreen() {
                 </View>
 
                 <View style={st.filterOptionsList}>
-                  {FILTER_OPTIONS.map((option) => {
+                  {visibleFilterOptions.map((option) => {
                     const selected = selectedFilters.includes(option.key);
                     return (
                       <TouchableOpacity
@@ -858,6 +913,130 @@ export default function DocumentsHubScreen() {
                     <Text style={[st.filterModalSecondaryText, {color: theme.text.body}]}>Clear All</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={st.filterModalPrimaryBtn} onPress={() => setShowFilterModal(false)}>
+                    <Text style={st.filterModalPrimaryText}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
+
+          {/* Sort selector - radio-style, mirrors the filter modal styling. */}
+          <Modal
+            visible={showSortModal}
+            animationType="fade"
+            transparent
+            onRequestClose={() => setShowSortModal(false)}
+          >
+            <View style={st.modalOverlay}>
+              <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowSortModal(false)} />
+              <View style={[st.filterModalCard, {backgroundColor: isDark ? theme.surface.card : '#FFFFFF', borderColor: isDark ? theme.surface.border : 'rgba(15,23,42,0.08)'}]}>
+                <View style={st.filterModalHeader}>
+                  <View>
+                    <Text style={[st.filterModalTitle, {color: theme.text.title}]}>Sort by</Text>
+                    <Text style={[st.filterModalSubtitle, {color: theme.text.muted}]}>How documents are ordered in the list</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setShowSortModal(false)}>
+                    <Ionicons name="close" size={20} color={theme.text.muted} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={st.filterOptionsList}>
+                  {([
+                    {key: 'updated_at_desc' as DocumentSortKey, label: 'Last modified', sub: 'Most recently edited first (default)', icon: 'time-outline' as const},
+                    {key: 'created_at_desc' as DocumentSortKey, label: 'Newest to oldest', sub: 'By date created - newest first', icon: 'arrow-down' as const},
+                    {key: 'created_at_asc' as DocumentSortKey, label: 'Oldest to newest', sub: 'By date created - oldest first', icon: 'arrow-up' as const},
+                  ]).map((option) => {
+                    const selected = sortBy === option.key;
+                    return (
+                      <TouchableOpacity
+                        key={option.key}
+                        style={[st.filterOptionRow, isDark && {borderBottomColor: theme.surface.divider}]}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          setSortBy(option.key);
+                          setShowSortModal(false);
+                        }}
+                      >
+                        <View style={st.filterOptionInfo}>
+                          <Ionicons name={option.icon} size={18} color={selected ? theme.brand.primary : theme.text.muted} />
+                          <View style={{flex: 1}}>
+                            <Text style={[st.filterOptionText, {color: theme.text.title}]}>{option.label}</Text>
+                            <Text style={{fontSize: 12, color: theme.text.muted, marginTop: 1}}>{option.sub}</Text>
+                          </View>
+                        </View>
+                        <View style={[
+                          st.checkbox,
+                          selected
+                            ? [st.checkboxActive, {backgroundColor: theme.brand.primary, borderColor: theme.brand.primary, borderRadius: 12}]
+                            : [st.checkboxInactive, {borderRadius: 12}, isDark && {borderColor: theme.surface.border}],
+                        ]}>
+                          {selected ? <Ionicons name="checkmark" size={14} color={UI.text.white} /> : null}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          </Modal>
+
+          <Modal
+            visible={showRevenueModal}
+            animationType="fade"
+            transparent
+            onRequestClose={() => setShowRevenueModal(false)}
+          >
+            <View style={st.modalOverlay}>
+              <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setShowRevenueModal(false)} />
+              <View style={[st.filterModalCard, {backgroundColor: isDark ? theme.surface.card : '#FFFFFF', borderColor: isDark ? theme.surface.border : 'rgba(15,23,42,0.08)'}]}>
+                <View style={st.filterModalHeader}>
+                  <View>
+                    <Text style={[st.filterModalTitle, {color: theme.text.title}]}>Revenue Breakdown</Text>
+                    <Text style={[st.filterModalSubtitle, {color: theme.text.muted}]}>
+                      Across {landingStats.revenueBreakdown.count} {landingStats.revenueBreakdown.count === 1 ? 'invoice' : 'invoices'}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setShowRevenueModal(false)}>
+                    <Ionicons name="close" size={20} color={theme.text.muted} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={st.revenueRows}>
+                  <View style={[st.revenueRow, isDark && {borderBottomColor: theme.surface.divider}]}>
+                    <View style={st.revenueRowLabel}>
+                      <Ionicons name="receipt-outline" size={18} color={theme.text.muted} />
+                      <Text style={[st.revenueRowLabelText, {color: theme.text.body}]}>Total invoiced</Text>
+                    </View>
+                    <Text style={[st.revenueRowValue, {color: theme.text.title}]}>{formatMoney(landingStats.revenueBreakdown.total)}</Text>
+                  </View>
+
+                  <View style={[st.revenueRow, isDark && {borderBottomColor: theme.surface.divider}]}>
+                    <View style={st.revenueRowLabel}>
+                      <Ionicons name="checkmark-circle" size={18} color={DOCUMENTS_ICON_COLOR} />
+                      <Text style={[st.revenueRowLabelText, {color: theme.text.body}]}>Paid</Text>
+                    </View>
+                    <Text style={[st.revenueRowValue, {color: DOCUMENTS_PALETTE.primary}]}>{formatMoney(landingStats.revenueBreakdown.paid)}</Text>
+                  </View>
+
+                  <View style={[st.revenueRow, isDark && {borderBottomColor: theme.surface.divider}]}>
+                    <View style={st.revenueRowLabel}>
+                      <Ionicons name="time-outline" size={18} color={DOCUMENTS_ICON_COLOR} />
+                      <Text style={[st.revenueRowLabelText, {color: theme.text.body}]}>Unpaid</Text>
+                    </View>
+                    <Text style={[st.revenueRowValue, {color: DOCUMENTS_PALETTE.warning}]}>{formatMoney(landingStats.revenueBreakdown.unpaid)}</Text>
+                  </View>
+
+                  <View style={[st.revenueRow, isDark && {borderBottomColor: theme.surface.divider}, {borderBottomWidth: 0}]}>
+                    <View style={st.revenueRowLabel}>
+                      <Ionicons name="alert-circle" size={18} color={DOCUMENTS_ICON_COLOR} />
+                      <Text style={[st.revenueRowLabelText, {color: theme.text.body}]}>Overdue</Text>
+                    </View>
+                    <Text style={[st.revenueRowValue, {color: DOCUMENTS_PALETTE.warning}]}>{formatMoney(landingStats.revenueBreakdown.overdue)}</Text>
+                  </View>
+                </View>
+
+                <View style={st.filterModalActions}>
+                  <TouchableOpacity style={st.filterModalPrimaryBtn} onPress={() => setShowRevenueModal(false)}>
                     <Text style={st.filterModalPrimaryText}>Done</Text>
                   </TouchableOpacity>
                 </View>
@@ -986,6 +1165,7 @@ const st = StyleSheet.create({
 
   // Filters
   filterToolbar: {paddingHorizontal: 20, paddingBottom: 12, gap: 10},
+  filterToolbarRow: {flexDirection: 'row', gap: 10, alignItems: 'center'},
   filterButton: {
     height: 46,
     borderRadius: 14,
@@ -997,6 +1177,16 @@ const st = StyleSheet.create({
   },
   filterButtonLeft: {flexDirection: 'row', alignItems: 'center', gap: 8},
   filterButtonText: {fontSize: 14, fontWeight: '700'},
+  sortButton: {
+    height: 46,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sortButtonText: {fontSize: 13, fontWeight: '700'},
   filterCountPill: {
     minWidth: 42,
     height: 28,
@@ -1060,7 +1250,7 @@ const st = StyleSheet.create({
 
   // Swipe to Delete
   deleteSwipeBtn: {
-    backgroundColor: UI.brand.danger,
+    backgroundColor: DOCUMENTS_PALETTE.ink,
     justifyContent: 'center',
     alignItems: 'center',
     width: 80,
@@ -1117,6 +1307,18 @@ const st = StyleSheet.create({
   filterModalTitle: {fontSize: 18, fontWeight: '800'},
   filterModalSubtitle: {fontSize: 13, marginTop: 4},
   filterOptionsList: {gap: 2},
+  revenueRows: {marginBottom: 8},
+  revenueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(15,23,42,0.08)',
+  },
+  revenueRowLabel: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  revenueRowLabelText: {fontSize: 15, fontWeight: '600'},
+  revenueRowValue: {fontSize: 16, fontWeight: '800', letterSpacing: -0.2},
   filterOptionRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -51,7 +51,7 @@ export default function EmailRecipientsList({
   };
 
   return (
-    <View style={[styles.container, {backgroundColor: isDark ? theme.surface.elevated : '#F8F9FA', borderColor: isDark ? theme.surface.border : '#E5E7EB'}]}>
+    <View style={[styles.container, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6', borderColor: isDark ? theme.surface.border : '#E5E7EB'}]}>
       <View style={styles.header}>
         <Ionicons name="mail-unread-outline" size={18} color={theme.brand.primary} />
         <View style={{marginLeft: 10}}>
@@ -62,7 +62,7 @@ export default function EmailRecipientsList({
 
       <View style={[styles.divider, {backgroundColor: isDark ? theme.surface.border : '#E5E7EB'}]} />
 
-      {/* Default emails — tap pencil to edit */}
+      {/* Default emails - tap pencil to edit */}
       {defaultEmails.map((email, idx) => (
         <View key={`default-${idx}`} style={styles.emailRow}>
           <Ionicons name="person-outline" size={14} color={theme.text.muted} />

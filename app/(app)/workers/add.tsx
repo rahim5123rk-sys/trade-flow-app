@@ -114,26 +114,30 @@ export default function AddWorkerScreen() {
           {showSeatLimit && (
             <View style={{ backgroundColor: isDark ? theme.surface.elevated : '#FEF3C7', padding: 12, borderRadius: 10, marginBottom: 16 }}>
               <Text style={{ color: isDark ? theme.text.body : '#92400E', fontSize: 13, lineHeight: 18, fontWeight: '600' }}>
-                No seats available — new workers cannot join until you purchase more seats below.
+                No seats available - new workers cannot join until you purchase more seats below.
               </Text>
             </View>
           )}
 
-          <View style={[styles.codeBox, isDark && { backgroundColor: theme.surface.elevated, borderColor: theme.surface.border }] }>
-            <Text style={[styles.codeLabel, { color: theme.text.muted }]}>INVITE CODE</Text>
-            <TouchableOpacity style={styles.codeRow} onPress={copyToClipboard}>
-              <Text style={[styles.code, { color: theme.text.title }]}>{inviteCode || '...'}</Text>
-              <Ionicons name="copy-outline" size={24} color={theme.brand.primary} />
-            </TouchableOpacity>
-          </View>
+          {!showSeatLimit && (
+            <>
+              <View style={[styles.codeBox, isDark && { backgroundColor: theme.surface.elevated, borderColor: theme.surface.border }] }>
+                <Text style={[styles.codeLabel, { color: theme.text.muted }]}>INVITE CODE</Text>
+                <TouchableOpacity style={styles.codeRow} onPress={copyToClipboard}>
+                  <Text style={[styles.code, { color: theme.text.title }]}>{inviteCode || '...'}</Text>
+                  <Ionicons name="copy-outline" size={24} color={theme.brand.primary} />
+                </TouchableOpacity>
+              </View>
 
-          <TouchableOpacity style={[styles.button, styles.primaryBtn, { backgroundColor: theme.brand.primary }]} onPress={copyToClipboard}>
-            <Text style={[styles.primaryBtnText, { color: theme.text.inverse }]}>Copy Code</Text>
-          </TouchableOpacity>
+              <TouchableOpacity style={[styles.button, styles.primaryBtn, { backgroundColor: theme.brand.primary }]} onPress={copyToClipboard}>
+                <Text style={[styles.primaryBtnText, { color: theme.text.inverse }]}>Copy Code</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity style={styles.regenBtn} onPress={handleRegenerateCode}>
-              <Text style={[styles.regenText, { color: theme.brand.danger }]}>Regenerate Code</Text>
-          </TouchableOpacity>
+              <TouchableOpacity style={styles.regenBtn} onPress={handleRegenerateCode}>
+                  <Text style={[styles.regenText, { color: theme.brand.danger }]}>Regenerate Code</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         {/* Seat usage info */}
@@ -147,7 +151,7 @@ export default function AddWorkerScreen() {
             </View>
             <Text style={[styles.subtitle, { color: theme.text.muted, marginBottom: 12 }]}>
               {seatInfo.current} of {seatInfo.limit} seats used
-              {tierLabel ? ` — ${seatInfo.limit} seat${seatInfo.limit === 1 ? '' : 's'} included` : ''}
+              {tierLabel ? ` - ${seatInfo.limit} seat${seatInfo.limit === 1 ? '' : 's'} included` : ''}
             </Text>
             <View style={{ backgroundColor: isDark ? theme.surface.elevated : '#F1F5F9', padding: 12, borderRadius: 10 }}>
               <Text style={{ color: isDark ? theme.text.body : '#475569', fontSize: 13, lineHeight: 18 }}>

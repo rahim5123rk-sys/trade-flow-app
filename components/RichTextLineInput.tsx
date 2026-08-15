@@ -281,7 +281,7 @@ const RichTextLineInput = React.forwardRef<RichTextLineInputRef, RichTextLineInp
     // Animate height based on focus state
     useEffect(() => {
       if (isFocused) {
-        // Use a fixed expanded height — content scrolls inside the WebView
+        // Use a fixed expanded height - content scrolls inside the WebView
         heightAnim.value = withTiming(MIN_EXPANDED_HEIGHT + TOOLBAR_HEIGHT, {duration: 250});
       } else {
         heightAnim.value = withTiming(COLLAPSED_HEIGHT, {duration: 200});
@@ -362,7 +362,7 @@ const RichTextLineInput = React.forwardRef<RichTextLineInputRef, RichTextLineInp
 
     return (
       <Animated.View style={[styles.container, animatedContainerStyle, {backgroundColor: bgColor, borderColor}]}>
-        {/* Collapsed preview — shown when NOT focused */}
+        {/* Collapsed preview - shown when NOT focused */}
         {!isFocused && (
           <TouchableOpacity
             style={styles.previewWrap}
@@ -389,7 +389,7 @@ const RichTextLineInput = React.forwardRef<RichTextLineInputRef, RichTextLineInp
           </TouchableOpacity>
         )}
 
-        {/* WebView editor — always rendered but only visible when focused */}
+        {/* WebView editor - always rendered but only visible when focused */}
         <View style={[styles.editorWrap, !isFocused && styles.hidden]}>
           <WebView
             ref={webViewRef}

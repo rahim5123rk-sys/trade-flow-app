@@ -115,7 +115,7 @@ export function calculateCOCO2Ratio(
 
 /**
  * Convert raw TPI readings (O2, CO) into values suitable for
- * FGAReadings form fields (co, co2, ratio — all as strings).
+ * FGAReadings form fields (co, co2, ratio - all as strings).
  *
  * @param o2 - O2 reading from TPI analyser
  * @param coPpm - CO reading from TPI analyser (in ppm)
@@ -146,7 +146,7 @@ export function tpiReadingsToFGA(
 export function calculateExcessAir(o2: number | null | undefined): number | null {
   if (o2 == null || !isFinite(o2) || o2 < 0 || o2 >= O2_IN_AIR) return null;
 
-  // When O₂ > ~19% the probe is likely in open air — cap to avoid absurd values
+  // When O₂ > ~19% the probe is likely in open air - cap to avoid absurd values
   if (o2 > 19) return null;
 
   const excessAir = (o2 / (O2_IN_AIR - o2)) * 100;
@@ -155,7 +155,7 @@ export function calculateExcessAir(o2: number | null | undefined): number | null
 
 /**
  * Simple combustion efficiency estimate (Siegert formula).
- * This is approximate — proper combustion analysers calculate
+ * This is approximate - proper combustion analysers calculate
  * efficiency more precisely.
  *
  * Formula: η ≈ 100 − (K × ΔT / CO2%)

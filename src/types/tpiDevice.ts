@@ -32,7 +32,7 @@ export interface TpiDeviceProfile {
 
 // ─── TPI BLE UUIDs ──────────────────────────────────────────────
 
-/** Main FGA data service (custom UUID — shared across DC710/DC711) */
+/** Main FGA data service (custom UUID - shared across DC710/DC711) */
 export const TPI_FGA_SERVICE_UUID = 'fa4935cf-3b82-44b6-bd4f-575ea5294300';
 
 /** Standard BLE SIG service UUIDs */
@@ -96,17 +96,17 @@ export interface BleDeviceInfo {
  * CO2 and ratio are calculated by the app (src/utils/combustion.ts).
  */
 export interface TpiGasAnalyserReading {
-  /** O2 percentage (e.g. 5.2) — from TPI_CHAR_O2 */
+  /** O2 percentage (e.g. 5.2) - from TPI_CHAR_O2 */
   o2: number | null;
-  /** CO in ppm (e.g. 42) — from TPI_CHAR_CO */
+  /** CO in ppm (e.g. 42) - from TPI_CHAR_CO */
   co: number | null;
-  /** Flue temperature in °C — from TPI_CHAR_FLUE_TEMP */
+  /** Flue temperature in °C - from TPI_CHAR_FLUE_TEMP */
   flueTemp: number | null;
-  /** Ambient temperature in °C — from TPI_CHAR_AMBIENT_TEMP */
+  /** Ambient temperature in °C - from TPI_CHAR_AMBIENT_TEMP */
   ambientTemp: number | null;
   /** Differential pressure (for SP620 manometer) */
   pressure: number | null;
-  /** Efficiency % — from TPI_CHAR_EFFICIENCY (NaN when not combusting) */
+  /** Efficiency % - from TPI_CHAR_EFFICIENCY (NaN when not combusting) */
   efficiency: number | null;
   /** Timestamp of the reading */
   timestamp: Date;
@@ -128,7 +128,7 @@ export interface TpiDeviceMetadata {
  * These are computed by src/utils/combustion.ts
  */
 export interface CalculatedReadings {
-  /** CO2 percentage — derived from O2 reading */
+  /** CO2 percentage - derived from O2 reading */
   co2: number | null;
   /** CO/CO2 ratio */
   ratio: number | null;
@@ -173,7 +173,7 @@ export const TPI_DEVICE_PROFILES: Record<TpiModel, TpiDeviceProfile> = {
     model: 'DC711',
     type: 'gas_analyser',
     displayName: 'TPI DC711',
-    // DC711 is same platform as DC710 — likely identical UUIDs
+    // DC711 is same platform as DC710 - likely identical UUIDs
     serviceUUID: TPI_FGA_SERVICE_UUID,
     characteristics: {
       o2: TPI_CHAR_O2,

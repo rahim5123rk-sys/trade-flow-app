@@ -24,21 +24,6 @@ import {useAppTheme} from '../../../src/context/ThemeContext';
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
 
-const TRADES = [
-  'Plumber',
-  'Electrician',
-  'Gas Engineer',
-  'Builder',
-  'Carpenter',
-  'Roofer',
-  'Painter & Decorator',
-  'HVAC',
-  'Landscaper',
-  'Locksmith',
-  'Handyman',
-  'Other',
-];
-
 const InputField = ({
   label,
   value,
@@ -85,7 +70,6 @@ export default function CompanyDetailsScreen() {
   const [companyAddress, setCompanyAddress] = useState('');
   const [companyEmail, setCompanyEmail] = useState('');
   const [companyPhone, setCompanyPhone] = useState('');
-  const [companyTrade, setCompanyTrade] = useState('');
 
   useEffect(() => {
     const load = async () => {
@@ -93,7 +77,7 @@ export default function CompanyDetailsScreen() {
 
       const {data} = await supabase
         .from('companies')
-        .select('name, address, email, phone, trade')
+        .select('name, address, email, phone')
         .eq('id', userProfile.company_id)
         .single();
 
@@ -102,7 +86,6 @@ export default function CompanyDetailsScreen() {
         setCompanyAddress(data.address || '');
         setCompanyEmail(data.email || '');
         setCompanyPhone(data.phone || '');
-        setCompanyTrade(data.trade || '');
       }
       setIsLoading(false);
     };
@@ -122,7 +105,6 @@ export default function CompanyDetailsScreen() {
           address: companyAddress.trim(),
           email: companyEmail.trim(),
           phone: companyPhone.trim(),
-          trade: companyTrade,
         })
         .eq('id', userProfile.company_id);
 
@@ -183,22 +165,6 @@ export default function CompanyDetailsScreen() {
               keyboardType="phone-pad"
             />
             <View style={{height: 16}} />
-
-            <Text style={[styles.inputLabel, {color: theme.text.body}]}>Trade</Text>
-            <View style={styles.tradeGrid}>
-              {TRADES.map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  style={[styles.tradeChip, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}, companyTrade === t && styles.tradeChipActive]}
-                  onPress={() => setCompanyTrade(t)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.tradeChipText, {color: theme.text.muted}, companyTrade === t && styles.tradeChipTextActive]}>{t}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={{height: 16}} />
             <InputField
               label="Company Email"
               value={companyEmail}
@@ -257,20 +223,6 @@ const styles = StyleSheet.create({
   },
   input: {flex: 1, paddingVertical: 12, fontSize: 15, color: UI.text.title, fontWeight: '500'},
   textArea: {minHeight: 86, textAlignVertical: 'top', paddingTop: 12},
-
-  tradeGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  tradeChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 16,
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(241,245,249,0.8)' : UI.surface.elevated,
-    borderWidth: 1,
-    borderColor: UI.surface.divider,
-  },
-  tradeChipActive: {backgroundColor: 'rgba(99,102,241,0.12)', borderColor: UI.brand.primary},
-  tradeChipText: {fontSize: 13, fontWeight: '600', color: UI.text.muted},
-  tradeChipTextActive: {color: UI.brand.primary, fontWeight: '700'},
-
   saveBtn: {borderRadius: 14, overflow: 'hidden', ...Colors.shadow},
   saveBtnGradient: {paddingVertical: 16, alignItems: 'center'},
   saveBtnText: {color: UI.text.white, fontSize: 16, fontWeight: '700'},

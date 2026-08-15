@@ -6,16 +6,16 @@
 // and subscribing to live data from TPI instruments.
 //
 // Supports two modes:
-//  A) Discovery mode — scan ALL devices, explore services/chars (no UUIDs needed)
-//  B) Production mode — subscribe to known TPI UUIDs for auto-populate
+//  A) Discovery mode - scan ALL devices, explore services/chars (no UUIDs needed)
+//  B) Production mode - subscribe to known TPI UUIDs for auto-populate
 //
 // Flow:
-// 1. requestPermissions() — ensure BLE permissions granted
-// 2. startScan() / startScanAll() — discover nearby BLE devices
-// 3. connectToDevice() — establish BLE connection
-// 4. discoverServices() — list all GATT services & characteristics
-// 5. monitorCharacteristic() — subscribe to live data on any char
-// 6. disconnect() — clean up
+// 1. requestPermissions() - ensure BLE permissions granted
+// 2. startScan() / startScanAll() - discover nearby BLE devices
+// 3. connectToDevice() - establish BLE connection
+// 4. discoverServices() - list all GATT services & characteristics
+// 5. monitorCharacteristic() - subscribe to live data on any char
+// 6. disconnect() - clean up
 // ============================================
 
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -359,7 +359,7 @@ function parseCharacteristicValue(
       return null;
     }
 
-    // Parse as float — the DC710 sends plain numeric strings
+    // Parse as float - the DC710 sends plain numeric strings
     const numValue = parseFloat(trimmed);
     if (isFinite(numValue)) {
       return Math.round(numValue * 100) / 100; // 2 decimal places

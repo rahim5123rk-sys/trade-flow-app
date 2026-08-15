@@ -46,7 +46,7 @@ export default function AddCustomerScreen() {
     // GDPR: Show disclosure before requesting contacts permission
     Alert.alert(
       'Import from Contacts',
-      'GasPilot will access your contacts to pre-fill the customer\'s name, phone, email, and address. Only the contact you select will be used — no data is uploaded until you save.',
+      'GasPilot will access your contacts to pre-fill the customer\'s name, phone, email, and address. Only the contact you select will be used - no data is uploaded until you save.',
       [
         {text: 'Cancel', style: 'cancel'},
         {
@@ -91,15 +91,6 @@ export default function AddCustomerScreen() {
   };
 
   const handleSave = async () => {
-    if (!customerName.trim() && !companyName.trim()) {
-      Alert.alert('Missing Info', 'Either a Contact Name or Company Name is required.');
-      return;
-    }
-    if (!address1.trim() || !postCode.trim()) {
-      Alert.alert('Missing Info', 'Address Line 1 and Post Code are required.');
-      return;
-    }
-
     // Starter plan: max 10 customers
     if (!isPro && userProfile?.company_id) {
       const {count} = await supabase
@@ -153,7 +144,10 @@ export default function AddCustomerScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      // iOS: keep this inert and let the ScrollView handle keyboard insets natively
+      // (automaticallyAdjustKeyboardInsets below). Using 'padding' here too caused
+      // double keyboard-avoidance, which over-scrolled and hid the focused field.
+      behavior={Platform.OS === 'ios' ? undefined : 'height'}
       style={{flex: 1}}
     >
       <ProPaywallModal
@@ -166,6 +160,10 @@ export default function AddCustomerScreen() {
         style={[styles.container, isDark && {backgroundColor: theme.surface.base}]}
         contentContainerStyle={{paddingBottom: 60}}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        contentInsetAdjustmentBehavior="automatic"
       >
         {/* Import Button */}
         <TouchableOpacity style={[styles.importBtn, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]} onPress={handleImportContact}>
@@ -175,7 +173,7 @@ export default function AddCustomerScreen() {
 
         {/* Customer Details Card */}
         <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-          <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Contact Name *</Text>
+          <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Contact Name</Text>
           <TextInput
             style={[styles.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
             value={customerName}
@@ -197,7 +195,7 @@ export default function AddCustomerScreen() {
         {/* Address Card */}
         <Text style={[styles.sectionTitle, isDark && {color: theme.text.muted}]}>Address</Text>
         <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-          <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Address Line 1 *</Text>
+          <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Address Line 1</Text>
           <TextInput
             style={[styles.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
             value={address1}
@@ -227,7 +225,7 @@ export default function AddCustomerScreen() {
               />
             </View>
             <View style={{flex: 1}}>
-              <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Post Code *</Text>
+              <Text style={[styles.label, isDark && {color: theme.text.muted}]}>Post Code</Text>
               <TextInput
                 style={[styles.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
                 value={postCode}

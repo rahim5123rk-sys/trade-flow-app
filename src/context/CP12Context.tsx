@@ -11,6 +11,7 @@ import {
   CP12FinalChecks,
   EMPTY_FINAL_CHECKS,
 } from '../types/cp12';
+import {useSubscription} from './SubscriptionContext';
 
 interface CP12State {
   landlordForm: CustomerFormData;
@@ -86,6 +87,9 @@ interface CP12ContextValue extends CP12State {
 const CP12Context = createContext<CP12ContextValue | null>(null);
 
 export function CP12Provider({children}: {children: React.ReactNode}) {
+  // Renewal reminders are a Pro feature, so default the toggle ON for Pro users
+  // (one less tap during cert creation) and OFF for Starter (they can't use it).
+  const {isPro} = useSubscription();
   const [landlordForm, setLandlordForm] = useState<CustomerFormData>(EMPTY_CUSTOMER_FORM);
   const [tenantTitle, setTenantTitle] = useState('');
   const [tenantName, setTenantName] = useState('');
@@ -104,7 +108,7 @@ export function CP12Provider({children}: {children: React.ReactNode}) {
   const nextYear = new Date();
   nextYear.setFullYear(nextYear.getFullYear() + 1);
   const [nextDueDate, setNextDueDate] = useState(nextYear.toLocaleDateString('en-GB'));
-  const [renewalReminderEnabled, setRenewalReminderEnabled] = useState(false);
+  const [renewalReminderEnabled, setRenewalReminderEnabled] = useState(isPro);
   const [customerSignature, setCustomerSignature] = useState('');
   const [certRef, setCertRef] = useState('');
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);

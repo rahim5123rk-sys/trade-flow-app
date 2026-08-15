@@ -3,7 +3,7 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutChangeEvent, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   interpolateColor,
@@ -32,6 +32,13 @@ const TAB_ICONS: Record<string, TabMeta> = {
   calendar: { iconActive: 'calendar', iconInactive: 'calendar-outline' },
   documents: { iconActive: 'document-text', iconInactive: 'document-text-outline' },
   jobs: { iconActive: 'briefcase', iconInactive: 'briefcase-outline' },
+};
+
+const TAB_LABELS: Record<string, string> = {
+  dashboard: 'Home',
+  calendar: 'Calendar',
+  documents: 'Docs',
+  jobs: 'Jobs',
 };
 
 const VISIBLE_TAB_NAMES = new Set(['dashboard', 'calendar', 'documents', 'jobs']);
@@ -123,7 +130,7 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
     backgroundColor: interpolateColor(
       themeProgress.value,
       [0, 1],
-      ['rgba(120,120,130,0.28)', 'rgba(160,160,170,0.32)'],
+      ['rgba(29,78,216,0.10)', 'rgba(99,130,255,0.18)'],
     ),
   }));
 
@@ -214,7 +221,7 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
     [findClosestTab, navigateToIndex, pillX, pillW],
   );
 
-  // Pan gesture — drag the pill across tabs
+  // Pan gesture - drag the pill across tabs
   const panGesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
     .onUpdate((e) => {
@@ -225,7 +232,7 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
     })
 ;
 
-  // Tap gesture — regular tab press
+  // Tap gesture - regular tab press
   const tapGesture = Gesture.Tap()
     .onEnd((e) => {
       runOnJS(handleTap)(e.x);
@@ -234,6 +241,34 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
   const composedGesture = Gesture.Race(panGesture, tapGesture);
 
   const showPill = activeVisibleIndex >= 0;
+
+  const renderNavItem = (route: typeof visibleRoutes[number], visibleIdx: number) => {
+    const isActive = route.key === state.routes[state.index]?.key;
+    const meta = TAB_ICONS[route.name] || { iconActive: 'ellipse', iconInactive: 'ellipse-outline' };
+    const label = TAB_LABELS[route.name] ?? route.name;
+    const activeColor = '#1D4ED8';
+    const inactiveColor = isDark ? 'rgba(255,255,255,0.55)' : 'rgba(15,23,42,0.45)';
+
+    return (
+      <Pressable
+        key={route.key}
+        accessibilityRole="button"
+        hitSlop={6}
+        onPress={() => navigateToIndex(visibleIdx)}
+        onLayout={(e) => handleItemLayout(visibleIdx, e)}
+        style={styles.navItem}
+      >
+        <Ionicons
+          name={isActive ? meta.iconActive : meta.iconInactive}
+          size={24}
+          color={isActive ? activeColor : inactiveColor}
+        />
+        <Text style={[styles.tabLabel, isActive && styles.tabLabelActive, { color: isActive ? activeColor : inactiveColor }]}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={[styles.barOuter, { paddingBottom: bottomPad }]}>
@@ -263,26 +298,12 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
 
             {/* Icons */}
             <View style={styles.navItems}>
-              {visibleRoutes.map((route, visibleIdx) => {
-                const isActive = route.key === state.routes[state.index]?.key;
-                const meta = TAB_ICONS[route.name] || { iconActive: 'ellipse', iconInactive: 'ellipse-outline' };
-                const activeColor = '#3B82F6';
-                const inactiveColor = isDark ? 'rgba(240,240,255,0.92)' : 'rgba(20,20,40,0.88)';
-
-                return (
-                  <View
-                    key={route.key}
-                    style={styles.navItem}
-                    onLayout={(e) => handleItemLayout(visibleIdx, e)}
-                  >
-                    <Ionicons
-                      name={isActive ? meta.iconActive : meta.iconInactive}
-                      size={26}
-                      color={isActive ? activeColor : inactiveColor}
-                    />
-                  </View>
-                );
-              })}
+              {visibleRoutes.map((route, visibleIdx) => (
+                <React.Fragment key={route.key}>
+                  {renderNavItem(route, visibleIdx)}
+                  {visibleIdx === 1 ? <View pointerEvents="none" style={styles.fabSpacer} /> : null}
+                </React.Fragment>
+              ))}
             </View>
           </Animated.View>
         </GestureDetector>
@@ -295,7 +316,7 @@ export default function LiquidGlassTabBar({ state, descriptors, navigation }: Bo
 //  STYLES
 // ═══════════════════════════════════════
 
-const NAV_HEIGHT = 64;
+const NAV_HEIGHT = 68;
 
 const styles = StyleSheet.create({
   barOuter: {
@@ -360,14 +381,14 @@ const styles = StyleSheet.create({
   // Sliding pill
   pill: {
     position: 'absolute',
-    top: 8,
+    top: 6,
     left: 0,
-    bottom: 8,
+    bottom: 6,
     zIndex: 1,
   },
   pillInner: {
     flex: 1,
-    borderRadius: (NAV_HEIGHT - 16) / 2,
+    borderRadius: (NAV_HEIGHT - 12) / 2,
   },
 
   // Nav items
@@ -375,14 +396,29 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-evenly',
+    justifyContent: 'space-between',
     zIndex: 4,
+    paddingHorizontal: 12,
   },
   navItem: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 54,
-    height: NAV_HEIGHT - 16,
-    borderRadius: (NAV_HEIGHT - 16) / 2,
+    flexDirection: 'column',
+    gap: 2,
+    width: 58,
+    height: NAV_HEIGHT - 12,
+    borderRadius: (NAV_HEIGHT - 12) / 2,
+  },
+  tabLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    letterSpacing: 0.1,
+  },
+  tabLabelActive: {
+    fontWeight: '700',
+  },
+  fabSpacer: {
+    width: 80,
+    height: NAV_HEIGHT - 12,
   },
 });

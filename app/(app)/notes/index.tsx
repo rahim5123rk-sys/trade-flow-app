@@ -1,6 +1,6 @@
 import {Ionicons} from '@expo/vector-icons';
 import {router, useFocusEffect} from 'expo-router';
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +42,11 @@ export default function NotesScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [noteText, setNoteText] = useState('');
+  const [saving, setSaving] = useState(false);
+  // Synchronous guard: state updates are async, so two taps in the same tick
+  // would both pass a `saving` check and create duplicate notes. A ref blocks
+  // the second tap immediately.
+  const savingRef = useRef(false);
 
   useFocusEffect(useCallback(() => {fetchNotes();}, [fetchNotes]));
 
@@ -59,12 +64,20 @@ export default function NotesScreen() {
 
   const handleSave = async () => {
     if (!noteText.trim()) return;
-    if (editingNote) {
-      await updateNote(editingNote.id, noteText);
-    } else {
-      await createNote(noteText);
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (editingNote) {
+        await updateNote(editingNote.id, noteText);
+      } else {
+        await createNote(noteText);
+      }
+      setModalVisible(false);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
-    setModalVisible(false);
   };
 
   const handleLongPress = (note: Note) => {
@@ -169,8 +182,10 @@ export default function NotesScreen() {
                 <Text style={[s.modalCancel, {color: theme.text.muted}]}>Cancel</Text>
               </TouchableOpacity>
               <Text style={[s.modalTitle, {color: theme.text.title}]}>{editingNote ? 'Edit Note' : 'New Note'}</Text>
-              <TouchableOpacity onPress={handleSave} disabled={!noteText.trim()}>
-                <Text style={[s.modalSave, {color: theme.brand.primary}, !noteText.trim() && {opacity: 0.4}]}>Save</Text>
+              <TouchableOpacity onPress={handleSave} disabled={!noteText.trim() || saving}>
+                <Text style={[s.modalSave, {color: theme.brand.primary}, (!noteText.trim() || saving) && {opacity: 0.4}]}>
+                  {saving ? 'Saving…' : 'Save'}
+                </Text>
               </TouchableOpacity>
             </View>
             <TextInput
