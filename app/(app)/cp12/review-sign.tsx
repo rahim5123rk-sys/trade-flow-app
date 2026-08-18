@@ -352,7 +352,8 @@ export default function ReviewSign() {
     try {
       const previewRef = certRef || 'PREVIEW';
       const {lockedPayload} = await buildCp12Payload(previewRef);
-      await generateCP12PdfFromPayload(lockedPayload, 'view', userProfile.company_id, previewRef);
+      const url = await generateCP12PdfUrl(lockedPayload, userProfile.company_id);
+      await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to generate preview.');
     } finally {

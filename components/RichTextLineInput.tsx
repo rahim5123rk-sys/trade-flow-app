@@ -23,8 +23,8 @@ import {WebView, WebViewMessageEvent} from 'react-native-webview';
 
 // ─── Constants ──────────────────────────────────────────────
 const COLLAPSED_HEIGHT = 48;
-const MIN_EXPANDED_HEIGHT = 120;
-const MAX_EXPANDED_HEIGHT = 300;
+const MIN_EXPANDED_HEIGHT = 260;
+const MAX_EXPANDED_HEIGHT = 480;
 const TOOLBAR_HEIGHT = 44;
 
 // ─── Types ──────────────────────────────────────────────────

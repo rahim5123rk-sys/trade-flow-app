@@ -397,8 +397,9 @@ export interface PreviewFormParams {
 
 /**
  * Render a form's PDF from the current (unsaved) form state, WITHOUT creating a
- * document row or reserving a certificate reference. Opens a local on-device
- * render (native print preview). Used by the "Preview PDF" button on every form.
+ * document row or reserving a certificate reference, and open it in a clean
+ * in-app PDF viewer (not the native print dialog). Used by every form's
+ * "Preview PDF" button.
  */
 export async function previewFormDocument(params: PreviewFormParams): Promise<void> {
   const previewRef = params.certRef || 'PREVIEW';
@@ -408,5 +409,6 @@ export async function previewFormDocument(params: PreviewFormParams): Promise<vo
     params.companyId,
     params.userId,
   );
-  await generateRegisteredPdf(lockedPayload, 'view', params.companyId, previewRef);
+  const url = await generateRegisteredPdfUrl(lockedPayload, params.companyId, previewRef);
+  await WebBrowser.openBrowserAsync(url);
 }

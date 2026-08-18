@@ -278,7 +278,8 @@ export default function ServiceRecordReviewSign() {
     try {
       const previewRef = certRef || 'PREVIEW';
       const {lockedPayload} = await buildServiceRecordPayload(previewRef);
-      await generateServiceRecordPdfFromPayload(lockedPayload, 'view', userProfile.company_id, previewRef);
+      const url = await generateServiceRecordPdfUrl(lockedPayload, userProfile.company_id);
+      await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to generate preview.');
     } finally {

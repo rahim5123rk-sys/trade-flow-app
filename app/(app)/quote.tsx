@@ -309,19 +309,23 @@ export default function CreateQuoteScreen() {
     };
   };
 
-  // ─── Preview PDF (no save, no reference burn) ─────────────────
+  // ─── Preview PDF — opens a clean in-app viewer (no save) ──────
   const handlePreviewPdf = async () => {
     if (!userProfile?.company_id) return;
     if (!validate()) return;
+    setViewingPdf(true);
     try {
-      await generateDocument(buildQuoteDocData(), userProfile.company_id, 'preview');
+      const url = await generateDocumentUrl(buildQuoteDocData(), userProfile.company_id);
+      await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to generate preview.');
+      Alert.alert('Error', e.message || 'Failed to open preview.');
+    } finally {
+      setViewingPdf(false);
     }
   };
 
   // ─── Save (shared for draft & generate) ──────────────────────
-  const saveDocument = async (status: string): Promise<string | null> => {
+  const saveDocument = async (status: string, opts?: {silent?: boolean}): Promise<string | null> => {
     if (!userProfile?.company_id) return null;
     if (!validate()) return null;
 
@@ -412,13 +416,15 @@ export default function CreateQuoteScreen() {
         });
       }
 
-      const msg = editingDocId ? 'Quote updated.' : (isSavingDraft ? 'Quote saved as draft.' : 'Quote saved.');
-      if (editingDocId) {
-        Alert.alert('Saved', msg, [
-          {text: 'OK', onPress: () => router.back()},
-        ]);
-      } else {
-        Alert.alert('Saved', msg);
+      if (!opts?.silent) {
+        const msg = editingDocId ? 'Quote updated.' : (isSavingDraft ? 'Quote saved as draft.' : 'Quote saved.');
+        if (editingDocId) {
+          Alert.alert('Saved', msg, [
+            {text: 'OK', onPress: () => router.back()},
+          ]);
+        } else {
+          Alert.alert('Saved', msg);
+        }
       }
 
       return resultDocId;
@@ -432,7 +438,12 @@ export default function CreateQuoteScreen() {
   };
 
   // ─── Save Draft ───────────────────────────────────────────────
-  const handleSaveDraft = () => saveDocument('Draft');
+  const handleSaveDraft = async () => {
+    const docId = await saveDocument('Draft', {silent: true});
+    if (docId) {
+      router.replace({pathname: '/(app)/(tabs)/documents/[id]', params: {id: docId}} as any);
+    }
+  };
 
   // ─── Save & Generate PDF ──────────────────────────────────────
   const handleSaveAndGenerate = async () => {
@@ -920,7 +931,7 @@ export default function CreateQuoteScreen() {
               ) : (
                 <>
                   <Ionicons name="document-outline" size={16} color={secBtn.text} />
-                  <Text style={[st.stickySecondaryText, {color: secBtn.text}]}>{editingDocId ? 'Save Changes' : 'Save'}</Text>
+                  <Text style={[st.stickySecondaryText, {color: secBtn.text}]} numberOfLines={1}>Save</Text>
                 </>
               )}
             </TouchableOpacity>
