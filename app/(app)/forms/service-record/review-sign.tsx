@@ -373,6 +373,7 @@ export default function ServiceRecordReviewSign() {
         tenantName: '',
         pdfBase64,
         formLabel: 'Service Record',
+        documentId,
       });
 
       await generateServiceRecordPdfFromPayload(lockedPayload, 'share', userProfile.company_id, reference);

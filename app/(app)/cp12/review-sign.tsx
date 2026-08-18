@@ -465,6 +465,7 @@ export default function ReviewSign() {
         tenantName,
         pdfBase64,
         formLabel: 'Gas Safety Certificate',
+        documentId,
       });
 
       await generateCP12PdfFromPayload(

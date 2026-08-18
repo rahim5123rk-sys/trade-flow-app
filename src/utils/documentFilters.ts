@@ -32,7 +32,16 @@ export function getPaymentInfoKind(doc: Pick<Document, 'payment_info'>): string 
 
 export function isGasFormDocument(doc: Pick<Document, 'type' | 'reference' | 'payment_info'>): boolean {
   if (GAS_FORM_KINDS.has(doc.type as DocumentFilterKey)) return true;
-  if (doc.reference?.startsWith('CP12-') || doc.reference?.startsWith('SR-')) return true;
+  // Gas forms use REF-/CP12-/SR- references; invoices are INV-, quotes are QTE-.
+  // The REF- catch also excludes legacy gas forms that were saved under the
+  // 'quote' type (fallback path) whose payment_info kind failed to parse.
+  if (
+    doc.reference?.startsWith('CP12-') ||
+    doc.reference?.startsWith('SR-') ||
+    doc.reference?.startsWith('REF-')
+  ) {
+    return true;
+  }
   const kind = getPaymentInfoKind(doc as Pick<Document, 'payment_info'>);
   return kind !== null && GAS_FORM_KINDS.has(kind as DocumentFilterKey);
 }

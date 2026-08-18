@@ -376,6 +376,7 @@ export async function completeFormAction(
     tenantName: emailContext?.tenantName || '',
     pdfBase64,
     formLabel: config.label,
+    documentId, // enables the Sent/Delivered/Opened tracker on the form's detail screen
   });
 
   // Also trigger share sheet so engineer has a local copy
