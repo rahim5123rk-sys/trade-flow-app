@@ -335,6 +335,51 @@ export function subscribeToReadings(
 
 
 
+export interface RawCharacteristicValue {
+  /** Exactly what the characteristic returned, before any interpretation. */
+  base64: string;
+  /** Byte values, for characteristics that are not text. */
+  bytes: number[];
+  /** Space-separated hex, the readable form of the bytes. */
+  hex: string;
+  /** The bytes as ASCII when they are all printable, otherwise null. */
+  ascii: string | null;
+}
+
+/**
+ * Read a characteristic without deciding what it means.
+ *
+ * decodeBase64Value is a display helper: it trims, and silently converts
+ * non-printable bytes into a hex dump, so there is no way to tell a device
+ * that sent the text "20" from one that sent the two bytes 0x32 0x30. For
+ * working out an undocumented characteristic — the DC710's status and mode
+ * bytes in particular — every interpretation has to stay available.
+ */
+export async function readCharacteristicRaw(
+  deviceId: string,
+  serviceUUID: string,
+  charUUID: string,
+): Promise<RawCharacteristicValue | null> {
+  const manager = getManager();
+  try {
+    const char = await manager.readCharacteristicForDevice(deviceId, serviceUUID, charUUID);
+    if (!char?.value) return null;
+
+    const decoded = atob(char.value);
+    const bytes = Array.from(decoded, (c) => c.charCodeAt(0));
+    const printable = /^[\x20-\x7E\r\n\t]*$/.test(decoded);
+
+    return {
+      base64: char.value,
+      bytes,
+      hex: bytes.map((b) => b.toString(16).padStart(2, '0')).join(' '),
+      ascii: printable ? decoded : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Read the analyser's battery percentage.
  *

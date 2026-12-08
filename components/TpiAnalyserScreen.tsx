@@ -7,9 +7,11 @@
 // ============================================
 
 import {Ionicons, MaterialCommunityIcons} from '@expo/vector-icons';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import * as Clipboard from 'expo-clipboard';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   ScrollView,
   StyleSheet,
@@ -32,6 +34,7 @@ import {
   calculateExcessAir,
   estimateCombustionEfficiency,
 } from '../src/utils/combustion';
+import {captureTpiDiagnostics} from '../src/services/tpiDiagnostics';
 
 // ─── Props ──────────────────────────────────────────────────────
 
@@ -69,6 +72,36 @@ export function TpiAnalyserScreen({
   const [pumpSending, setPumpSending] = useState(false);
   const [pumpError, setPumpError] = useState<string | null>(null);
   const [fuelPickerOpen, setFuelPickerOpen] = useState(false);
+
+  // Diagnostic capture. The DC710's status and mode bytes are undocumented and
+  // are probably its own warm-up flag; reading them from a real power-up is
+  // the only way to find out what they mean.
+  const [capturing, setCapturing] = useState(false);
+  const [captureSecs, setCaptureSecs] = useState(0);
+  const stopCaptureRef = useRef(false);
+
+  const handleCapture = useCallback(async () => {
+    if (!connectedDevice || capturing) return;
+    stopCaptureRef.current = false;
+    setCapturing(true);
+    setCaptureSecs(0);
+    try {
+      const log = await captureTpiDiagnostics({
+        deviceId: connectedDevice.id,
+        onProgress: (_fraction, elapsed) => setCaptureSecs(elapsed),
+        shouldStop: () => stopCaptureRef.current,
+      });
+      await Clipboard.setStringAsync(log);
+      Alert.alert(
+        'Copied to clipboard',
+        `${log.split('\n').length} lines captured. Paste it wherever you need it \u2014 it contains no customer data, only the analyser's own readings.`,
+      );
+    } catch (err: any) {
+      Alert.alert('Capture failed', err?.message ?? 'Could not read from the analyser.');
+    } finally {
+      setCapturing(false);
+    }
+  }, [connectedDevice, capturing]);
 
   // Live pump-flag subscription drives the on/off indicator.
   useEffect(() => {
@@ -280,6 +313,15 @@ export function TpiAnalyserScreen({
                   Connected
                 </Text>
               </View>
+              <TouchableOpacity
+                onPress={capturing ? () => {stopCaptureRef.current = true;} : handleCapture}
+                style={[styles.disconnectBtn, {borderColor: capturing ? amber : textMuted, marginRight: 8}]}
+                accessibilityLabel={capturing ? 'Stop the diagnostic capture' : 'Capture 90 seconds of analyser diagnostics'}
+              >
+                <Text style={[styles.disconnectText, {color: capturing ? amber : textMuted}]}>
+                  {capturing ? `Stop ${captureSecs}s` : 'Capture'}
+                </Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={handleDisconnect}
                 style={[styles.disconnectBtn, {borderColor: red}]}
