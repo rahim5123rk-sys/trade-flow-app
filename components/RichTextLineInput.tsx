@@ -88,6 +88,18 @@ function buildEditorHtml(isDark: boolean): string {
   #editor li::marker {
     color: ${listColor};
   }
+  /* One type style in the editor, mirroring the PDF. Attributes are stripped on
+     paste, so this mainly guards anything that slipped in before that existed —
+     and keeps WYSIWYG honest: if it looks uniform here, it prints uniform. */
+  #editor * {
+    font-family: inherit !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+    color: inherit !important;
+    background: transparent !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
   #editor b, #editor strong { font-weight: 700; }
   #editor i, #editor em { font-style: italic; }
   #editor u { text-decoration: underline; }
@@ -101,9 +113,86 @@ function buildEditorHtml(isDark: boolean): string {
 <script>
   var editor = document.getElementById('editor');
   var debounceTimer = null;
-  
+
+  // Emit <b>/<i>/<u> tags rather than <span style="font-weight:bold">. WebKit
+  // defaults to CSS-based styling, which is exactly the inline styling we strip
+  // later — so without this the toolbar's own formatting would be discarded.
+  try { document.execCommand('styleWithCSS', false, false); } catch (e) {}
+
+  // ─── Paste sanitiser ──────────────────────────────────────
+  // Content pasted from Notes / Mail / Safari / Word carries the source app's
+  // fonts, sizes and colours. Keep the semantics, drop the styling, so a pasted
+  // line looks like a typed one both here and in the PDF.
+  var ALLOWED_TAGS = {B:1, STRONG:1, I:1, EM:1, U:1, UL:1, OL:1, LI:1, BR:1, P:1, DIV:1};
+  var DROP_TAGS = {SCRIPT:1, STYLE:1, HEAD:1, TITLE:1, META:1, LINK:1, NOSCRIPT:1, IFRAME:1, OBJECT:1};
+
+  function cleanInto(source, target) {
+    var kids = source.childNodes;
+    for (var i = 0; i < kids.length; i++) {
+      var n = kids[i];
+      if (n.nodeType === 3) {
+        target.appendChild(document.createTextNode(n.nodeValue));
+      } else if (n.nodeType === 1) {
+        var tag = n.tagName.toUpperCase();
+        if (DROP_TAGS[tag]) continue;
+        if (ALLOWED_TAGS[tag]) {
+          // Rebuilt without attributes - that is the whole point.
+          var el = document.createElement(tag.toLowerCase());
+          cleanInto(n, el);
+          target.appendChild(el);
+        } else {
+          cleanInto(n, target); // unwrap: keep the words, lose the wrapper
+        }
+      }
+    }
+  }
+
+  // The fallback matters: returning '' on failure would silently wipe whatever
+  // the user had typed. The PDF generator sanitises again on render, so
+  // falling back to unsanitised markup here is safe.
+  function sanitizeHtml(html, fallback) {
+    try {
+      // DOMParser documents are inert: no scripts run, no remote assets load.
+      var parsed = new DOMParser().parseFromString(html, 'text/html');
+      var holder = document.createElement('div');
+      cleanInto(parsed.body, holder);
+      return holder.innerHTML;
+    } catch (e) {
+      return typeof fallback === 'string' ? fallback : '';
+    }
+  }
+
+  function escapeText(text) {
+    return String(text || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  editor.addEventListener('paste', function(e) {
+    var cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    e.preventDefault();
+    var html = '';
+    try { html = cd.getData('text/html'); } catch (err) {}
+    var out;
+    if (html) {
+      out = sanitizeHtml(html, '');
+    }
+    if (!out) {
+      var plain = '';
+      try { plain = cd.getData('text/plain'); } catch (err) {}
+      out = escapeText(plain).replace(/\\r\\n|\\r|\\n/g, '<br>');
+    }
+    document.execCommand('insertHTML', false, out);
+    sendContent();
+    sendHeight();
+  });
+
   function sendContent() {
-    var html = editor.innerHTML;
+    // Sanitise before handing the value to React Native so what gets stored is
+    // already clean, not just what gets printed.
+    var html = sanitizeHtml(editor.innerHTML, editor.innerHTML);
     // Treat just <br> or empty content as empty
     if (html === '<br>' || html === '<div><br></div>') html = '';
     // Clean trailing &nbsp; entities
@@ -156,7 +245,9 @@ function buildEditorHtml(isDark: boolean): string {
         sendContent();
         sendHeight();
       } else if (msg.type === 'setContent') {
-        editor.innerHTML = msg.html || '';
+        // Descriptions saved before the paste sanitiser existed may still carry
+        // foreign styling - clean them on the way in so editing one normalises it.
+        editor.innerHTML = sanitizeHtml(msg.html || '', msg.html || '');
         sendHeight();
       } else if (msg.type === 'focus') {
         editor.focus();

@@ -8,7 +8,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {router, useLocalSearchParams} from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -94,6 +94,28 @@ export default function CreateQuoteScreen() {
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState('Valid for 30 days');
   const [focusedDescIdx, setFocusedDescIdx] = useState<number | null>(null);
+
+  // Scrolling the focused description into view.
+  //
+  // RichTextLineInput expands from a 48px preview to a ~304px editor on focus.
+  // Inside a KeyboardAvoidingView the ScrollView is simultaneously being
+  // shrunk by the keyboard, so an item near the bottom expands straight under
+  // it — the editor was only recoverable by deleting text until the WebView's
+  // own scroll-to-caret brought it back. Each line card is a direct child of
+  // the scroll content, so its onLayout y is already the offset we need.
+  const scrollRef = useRef<ScrollView>(null);
+  const lineRowY = useRef<Record<number, number>>({});
+
+  const handleDescriptionFocus = useCallback((index: number) => {
+    setFocusedDescIdx(index);
+    // Wait for the expand animation to start and the keyboard frame to settle,
+    // then park the row near the top so the editor and its toolbar both fit.
+    setTimeout(() => {
+      const y = lineRowY.current[index];
+      if (y === undefined) return;
+      scrollRef.current?.scrollTo({y: Math.max(y - 12, 0), animated: true});
+    }, 120);
+  }, []);
 
   // ─── Job link (if coming from a job) ──────────────────────────
   const [jobId, setJobId] = useState<string | null>(null);
@@ -590,12 +612,18 @@ export default function CreateQuoteScreen() {
         style={{flex: 1}}
       >
         <ScrollView
+          ref={scrollRef}
           style={st.container}
           contentContainerStyle={{
             paddingTop: insets.top + 10,
-            paddingBottom: 80,
+            // Extra room while a description is open, so even the last line
+            // item can be scrolled clear of the keyboard.
+            paddingBottom: focusedDescIdx !== null ? 360 : 80,
           }}
           showsVerticalScrollIndicator={false}
+          // Without this the first tap on the formatting toolbar is swallowed
+          // by the keyboard dismissal instead of applying the format.
+          keyboardShouldPersistTaps="handled"
         >
           {/* ─── Header ─── */}
           <Animated.View
@@ -713,6 +741,7 @@ export default function CreateQuoteScreen() {
                 .duration(300)
                 .springify()}
               style={st.lineCard}
+              onLayout={(e) => {lineRowY.current[index] = e.nativeEvent.layout.y;}}
             >
               <View style={st.lineHeader}>
                 <View style={st.lineBadge}>
@@ -736,7 +765,7 @@ export default function CreateQuoteScreen() {
                 onChangeText={(v) => updateItem(index, 'description', v)}
                 placeholder="Description"
                 isFocused={focusedDescIdx === index}
-                onFocus={() => setFocusedDescIdx(index)}
+                onFocus={() => handleDescriptionFocus(index)}
                 onBlur={() => {if (focusedDescIdx === index) setFocusedDescIdx(null);}}
                 isDark={isDark}
                 theme={theme}

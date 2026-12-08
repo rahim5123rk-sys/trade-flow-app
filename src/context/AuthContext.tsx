@@ -393,10 +393,37 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
           }
 
           if (!cachedProfile) {
-            // No cache AND no profile in DB → orphaned user
-            console.log('[Auth] No profile found - signing out orphaned user');
-            await supabase.auth.signOut();
-            if (isMountedRef.current) {setSession(null); setUserProfile(null);}
+            // Signing out is destructive and this is the only place we do it
+            // unprompted, so confirm first. An empty result is not proof the
+            // profile is gone — a momentary RLS or replication hiccup returns
+            // 200 with `[]` just the same, and acting on that logs out a
+            // perfectly valid user. Re-read once before concluding.
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            if (!isMountedRef.current) return;
+
+            let confirmed = false;
+            try {
+              const recheck = await fetchProfileFromAPI(
+                currentSession.user.id,
+                currentSession.access_token,
+              );
+              confirmed = recheck === null;
+              if (recheck) {
+                console.log('[Auth] Profile appeared on recheck - keeping session');
+                setAndCacheProfile(recheck);
+              }
+            } catch (recheckError) {
+              // Couldn't reach the server, so we still don't know. Keep the
+              // session and let the retry timer sort it out.
+              console.warn('[Auth] Orphan recheck failed, keeping session:', recheckError);
+              startProfileRetry();
+            }
+
+            if (confirmed && isMountedRef.current) {
+              console.log('[Auth] No profile found on recheck - signing out orphaned user');
+              await supabase.auth.signOut();
+              if (isMountedRef.current) {setSession(null); setUserProfile(null);}
+            }
           }
         }
       } catch (fetchError) {

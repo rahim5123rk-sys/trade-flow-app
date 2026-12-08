@@ -16,3 +16,32 @@ export function numericPart(term: string): number | null {
   const n = parseInt(digits, 10);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Lower-cased searchable text for a document (reference, number, customer + site address). */
+export function documentSearchText(doc: any): string {
+  const s = doc?.customer_snapshot || {};
+  const j = doc?.job_address || {};
+  return [
+    doc?.reference,
+    doc?.number,
+    s.name,
+    s.company_name,
+    s.address,
+    s.address_line_1,
+    s.city,
+    s.postal_code,
+    j.address_line_1,
+    j.city,
+    j.postcode,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+/** True when every token appears somewhere in the document's searchable text. */
+export function documentMatchesTokens(doc: any, tokens: string[]): boolean {
+  if (!tokens || tokens.length === 0) return true;
+  const text = documentSearchText(doc);
+  return tokens.every((t) => text.includes(t));
+}

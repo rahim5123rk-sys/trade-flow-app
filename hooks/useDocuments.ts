@@ -4,7 +4,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { Document } from '../src/types';
 import { buildDocumentTypeQueryFilters, DocumentFilterKey, matchesDocumentFilters } from '../src/utils/documentFilters';
 import { withQueryTimeout } from '../src/utils/withTimeout';
-import { numericPart, sanitizeSearchTerm } from '../src/utils/search';
+import { documentMatchesTokens, numericPart, sanitizeSearchTerm } from '../src/utils/search';
 
 const PAGE_SIZE = 50;
 
@@ -78,14 +78,28 @@ export function useDocuments(options: UseDocumentsOptions = {}) {
         query = query.in('type', queryFilters);
       }
 
-      if (searchTerm && searchTerm.trim()) {
-        const term = sanitizeSearchTerm(searchTerm);
-        if (term) {
+      // Coarse server filter: narrow to rows containing the most selective search
+      // word across name / company / address / reference. Multi-word queries are
+      // then refined on the client so every word must appear somewhere (in any
+      // order) — e.g. "baker london" matches "12 Baker Street, London".
+      const rawTerm = (searchTerm || '').trim();
+      const tokens = rawTerm ? rawTerm.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      if (rawTerm) {
+        const coarse = sanitizeSearchTerm(
+          tokens.slice().sort((a, b) => b.length - a.length)[0] || rawTerm,
+        );
+        if (coarse) {
           const conditions = [
-            `reference.ilike.%${term}%`,
-            `customer_snapshot->>name.ilike.%${term}%`,
+            `reference.ilike.%${coarse}%`,
+            `customer_snapshot->>name.ilike.%${coarse}%`,
+            `customer_snapshot->>company_name.ilike.%${coarse}%`,
+            `customer_snapshot->>address.ilike.%${coarse}%`,
+            `customer_snapshot->>postal_code.ilike.%${coarse}%`,
+            `job_address->>address_line_1.ilike.%${coarse}%`,
+            `job_address->>city.ilike.%${coarse}%`,
+            `job_address->>postcode.ilike.%${coarse}%`,
           ];
-          const num = numericPart(term);
+          const num = numericPart(coarse);
           if (num !== null) conditions.push(`number.eq.${num}`);
           query = query.or(conditions.join(','));
         }
@@ -96,7 +110,9 @@ export function useDocuments(options: UseDocumentsOptions = {}) {
       const { data, error } = result;
       if (error) throw error;
 
-      const rows = ((data || []) as Document[]).filter((doc) => matchesDocumentFilters(doc, filters));
+      const rows = ((data || []) as Document[])
+        .filter((doc) => matchesDocumentFilters(doc, filters))
+        .filter((doc) => documentMatchesTokens(doc, tokens));
       setDocuments(prev => append ? [...prev, ...rows] : rows);
       setHasMore((data || []).length === PAGE_SIZE);
 

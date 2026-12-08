@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { supabase } from '../config/supabase';
 import { escapeHtml } from '../utils/escapeHtml';
+import { hasRichMarkup, richTextToPlain, sanitizeRichText } from '../utils/sanitizeRichText';
 import { getSignedUrl, uploadDocPdfAndGetUrl } from './storage';
 
 export type DocumentType = 'invoice' | 'quote';
@@ -137,15 +138,27 @@ function buildDocumentHtml(data: DocumentData, company: CompanyInfo): string {
   /** Escape user values for safe HTML interpolation */
   const esc = (v: unknown): string => escapeHtml(v);
 
-  /** Render description: pass through HTML if rich text, otherwise escape */
+  /**
+   * Render a line-item description.
+   *
+   * Descriptions come from the rich-text editor, so they can carry whatever
+   * markup the user pasted in from another app. Everything goes through
+   * sanitizeRichText, which strips every attribute and keeps only semantic
+   * tags — the stylesheet below is then the sole authority on how the text
+   * looks.
+   *
+   * Plain and rich descriptions render at the same weight. Previously plain
+   * text was wrapped in `.bold` while anything containing a tag was passed
+   * through untouched, so two items typed the same way could come out
+   * differently depending on whether the editor happened to emit a `<div>`.
+   */
   const renderDesc = (desc: string): string => {
     if (!desc) return '';
-    // Clean &nbsp; entities that may have leaked from the rich text editor
-    const cleaned = desc.replace(/&nbsp;/g, ' ').replace(/\s+$/g, '');
-    if (!cleaned) return '';
-    // Detect if description contains HTML tags (from rich text editor)
-    const hasHtml = /<\/?(?:b|i|u|strong|em|ul|ol|li|br|div|p|span)[ >/]/i.test(cleaned);
-    return hasHtml ? cleaned : `<span class="bold">${esc(cleaned)}</span>`;
+    if (!hasRichMarkup(desc)) {
+      const plain = richTextToPlain(desc);
+      return plain ? esc(plain) : '';
+    }
+    return sanitizeRichText(desc);
   };
 
   return `
@@ -192,11 +205,27 @@ function buildDocumentHtml(data: DocumentData, company: CompanyInfo): string {
   th { background: #f8fafc; color: #64748b; font-weight: 700; font-size: 9px; text-transform: uppercase; padding: 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
   td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; font-size: 10px; }
   .col-desc { width: 45%; }
+  /* Descriptions render in one type style, whatever the editor or a paste from
+     another app left behind. sanitizeRichText already strips every attribute;
+     this is the second line of defence so face / size / colour can never vary
+     between line items. Only weight, slant, underline and list structure move. */
+  .col-desc, .col-desc * {
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    color: #334155 !important;
+    background: transparent !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    text-align: left !important;
+  }
+  .col-desc * { font-weight: inherit; font-style: inherit; }
+  .col-desc p, .col-desc div { margin: 0; }
   .col-desc ul, .col-desc ol { padding-left: 16px; margin: 2px 0; }
   .col-desc li { margin-bottom: 1px; }
-  .col-desc b, .col-desc strong { font-weight: 700; color: #0f172a; }
-  .col-desc i, .col-desc em { font-style: italic; }
-  .col-desc u { text-decoration: underline; }
+  .col-desc b, .col-desc strong { font-weight: 700 !important; color: #0f172a !important; }
+  .col-desc i, .col-desc em { font-style: italic !important; }
+  .col-desc u { text-decoration: underline !important; }
   .col-num { text-align: right; white-space: nowrap; }
 
   /* TOTALS */

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  RENEWAL_GRACE_MS,
   resolveIsPro,
   supabaseSaysProAndNotExpired,
   trialActive,
@@ -34,10 +35,16 @@ test('Supabase Standard + RC Pro → flips to Pro', () => {
   assert.equal(next, true);
 });
 
-test('Supabase Pro + expires_at in past → drops to Standard', () => {
+// Expiry must be past the renewal grace window to count as lapsed — a few
+// minutes over is an in-flight renewal, not a cancellation. See RENEWAL_GRACE_MS.
+test('Supabase Pro + expires_at well past → drops to Standard', () => {
   const next = resolveIsPro({
     rcHasPro: false,
-    supabase: { tier: 'pro', expiresAt: new Date(Date.now() - 60_000).toISOString(), trialEndsAt: null },
+    supabase: {
+      tier: 'pro',
+      expiresAt: new Date(Date.now() - RENEWAL_GRACE_MS - 60_000).toISOString(),
+      trialEndsAt: null,
+    },
     previousIsPro: true,
   });
   assert.equal(next, false);
@@ -96,4 +103,50 @@ test('trialDaysLeft: rounds up, 0 when expired/null', () => {
   assert.equal(trialDaysLeft({ tier: 'starter', expiresAt: null, trialEndsAt: new Date(Date.now() + 6.5 * 86_400_000).toISOString() }), 7);
   assert.equal(trialDaysLeft({ tier: 'starter', expiresAt: null, trialEndsAt: new Date(Date.now() - 1000).toISOString() }), 0);
   assert.equal(trialDaysLeft({ tier: 'starter', expiresAt: null, trialEndsAt: null }), 0);
+});
+
+// ─── Renewal grace ──────────────────────────────────────────
+// subscription_expires_at falls due every month on a healthy subscription, so a
+// late RENEWAL webhook must not read as a cancellation.
+
+test('Pro with expiry just past → stays Pro during the renewal grace', () => {
+  const next = resolveIsPro({
+    rcHasPro: false,
+    supabase: {
+      tier: 'pro',
+      expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), // 1h ago
+      trialEndsAt: null,
+    },
+    previousIsPro: true,
+  });
+  assert.equal(next, true);
+});
+
+test('Pro with expiry beyond the grace window → drops to Standard', () => {
+  const next = resolveIsPro({
+    rcHasPro: false,
+    supabase: {
+      tier: 'pro',
+      expiresAt: new Date(Date.now() - RENEWAL_GRACE_MS - 60_000).toISOString(),
+      trialEndsAt: null,
+    },
+    previousIsPro: true,
+  });
+  assert.equal(next, false);
+});
+
+test('webhook-confirmed Starter revokes immediately, grace does not apply', () => {
+  const next = resolveIsPro({
+    rcHasPro: false,
+    supabase: {tier: 'starter', expiresAt: null, trialEndsAt: null},
+    previousIsPro: true,
+  });
+  assert.equal(next, false);
+});
+
+test('unparseable expiry trusts the tier rather than revoking', () => {
+  assert.equal(
+    supabaseSaysProAndNotExpired({tier: 'pro', expiresAt: 'not-a-date', trialEndsAt: null}),
+    true,
+  );
 });

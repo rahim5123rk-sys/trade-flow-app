@@ -9,10 +9,30 @@ export type SupabaseProState = {
   trialEndsAt: string | null;
 };
 
+/**
+ * How long Pro survives past `subscription_expires_at` while we wait for the
+ * renewal to land.
+ *
+ * `subscription_expires_at` is the end of the *current paid period*, so it
+ * falls due every single month on a healthy subscription. If the RENEWAL
+ * webhook is late — Apple posting slowly, a transient edge-function failure —
+ * the stored date is briefly in the past even though the user has paid. Without
+ * a grace window that shows up as "the app cancelled my Pro".
+ *
+ * This only ever applies when the webhook has NOT told us the sub ended:
+ * EXPIRATION and REFUND both write `tier: 'starter'`, which fails the tier
+ * check above and revokes immediately regardless of this window.
+ */
+export const RENEWAL_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
 export function supabaseSaysProAndNotExpired(state: SupabaseProState): boolean {
   if (state.tier !== 'pro') return false;
   if (!state.expiresAt) return true;
-  return new Date(state.expiresAt).getTime() > Date.now();
+  const expiresAt = new Date(state.expiresAt).getTime();
+  // An unparseable date is a data problem, not a lapsed subscription — trust
+  // the tier rather than revoking access over it.
+  if (Number.isNaN(expiresAt)) return true;
+  return expiresAt + RENEWAL_GRACE_MS > Date.now();
 }
 
 /** True while the in-app trial (or extended gift period) is still active. */

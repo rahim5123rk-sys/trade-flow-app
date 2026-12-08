@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Platform} from 'react-native';
 import Purchases, {CustomerInfo, LOG_LEVEL, PurchasesOffering, PurchasesPackage} from 'react-native-purchases';
 import {supabase} from '../config/supabase';
@@ -69,6 +69,12 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
   const [stripeStatus, setStripeStatus] = useState<string | null>(null);
   const [currentOffering, setCurrentOffering] = useState<PurchasesOffering | null>(null);
   const [trialEndsAt, setTrialEndsAt] = useState<string | null>(null);
+
+  // The RevenueCat listener below is registered once per user, so it closes
+  // over whatever `isPro` was at that moment. Read the live value through a ref
+  // instead of the stale capture.
+  const isProRef = useRef(isPro);
+  useEffect(() => {isProRef.current = isPro;}, [isPro]);
 
   const userId = session?.user?.id ?? null;
   const proCacheKey = userId ? `${PRO_CACHE_PREFIX}${userId}` : null;
@@ -188,13 +194,23 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
           .select('subscription_tier, subscription_expires_at, trial_ends_at')
           .eq('id', userId)
           .maybeSingle();
+        // No row back (RLS blip, replication lag) → keep whatever the cache
+        // says rather than presenting a paying user as downgraded.
         if (!cancelled && data) {
-          const stillValid = !data.subscription_expires_at
-            || new Date(data.subscription_expires_at as string).getTime() > Date.now();
-          const trialStillActive = !!data.trial_ends_at
-            && new Date(data.trial_ends_at as string).getTime() > Date.now();
-          setTrialEndsAt((data.trial_ends_at as string | null) ?? null);
-          updateIsPro((data.subscription_tier === 'pro' && stillValid) || trialStillActive);
+          const supabaseState: SupabaseProState = {
+            tier: (data.subscription_tier as 'pro' | 'starter' | undefined) ?? null,
+            expiresAt: (data.subscription_expires_at as string | null) ?? null,
+            trialEndsAt: (data.trial_ends_at as string | null) ?? null,
+          };
+          setTrialEndsAt(supabaseState.trialEndsAt);
+          // Goes through resolveIsPro like every other path. This used to
+          // inline its own expiry check, which skipped the renewal grace and
+          // flipped the user to Starter the moment a renewal webhook ran late.
+          updateIsPro(resolveIsPro({
+            rcHasPro: false,
+            supabase: supabaseState,
+            previousIsPro: isProRef.current,
+          }));
         }
       } catch (e) {
         console.warn('[Subscription] Profile tier check failed:', e);
@@ -255,7 +271,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
             updateIsPro(resolveIsPro({
               rcHasPro: hasPro,
               supabase: supabaseState,
-              previousIsPro: isPro,
+              previousIsPro: isProRef.current,
             }));
           })();
           void syncToSupabase(info);
@@ -276,7 +292,7 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
         updateIsPro(resolveIsPro({
           rcHasPro: hasProFromRC,
           supabase: supabaseState,
-          previousIsPro: isPro,
+          previousIsPro: isProRef.current,
         }));
         setCurrentOffering(offerings.current);
         await syncToSupabase(info);
@@ -343,10 +359,10 @@ export function SubscriptionProvider({children}: {children: React.ReactNode}) {
     updateIsPro(resolveIsPro({
       rcHasPro,
       supabase: supabaseState,
-      previousIsPro: isPro,
+      previousIsPro: isProRef.current,
     }));
     await syncToSupabase(info);
-  }, [syncToSupabase, updateIsPro, userId, userProfile?.role, isPro]);
+  }, [syncToSupabase, updateIsPro, userId, userProfile?.role]);
 
   // Derive trial state on every render so countdown badges update naturally.
   const trialMsLeft = trialEndsAt ? new Date(trialEndsAt).getTime() - Date.now() : 0;
