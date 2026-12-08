@@ -9,7 +9,7 @@
 // pull a single created_at column, bounded to a window, and bucket by week here.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { corsHeaders } from '../_shared/admin-cors.ts';
+import { corsHeadersFor } from '../_shared/admin-cors.ts';
 import { requireAdmin } from '../_shared/admin-auth.ts';
 import { bucketByWeek, countByField } from '../_shared/admin-stats-buckets.ts';
 
@@ -34,6 +34,9 @@ async function countOf(table: string): Promise<number> {
 }
 
 Deno.serve(async (req) => {
+  // Per-request: the shared helper echoes the caller's origin only when it is
+  // on the allowlist, so the headers cannot be hoisted to module scope.
+  const corsHeaders = corsHeadersFor(req);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
