@@ -92,6 +92,9 @@ export default function AppLayout() {
       if (data.type === 'quote_response' && data.documentId) {
         router.push(`/(app)/(tabs)/documents/${data.documentId}` as any);
       }
+      if (data.type === 'reminder') {
+        router.push('/(app)/reminders' as any);
+      }
     });
     return cleanup;
   }, []);
@@ -152,6 +155,7 @@ export default function AppLayout() {
           <Stack.Screen name="cp12" />
           <Stack.Screen name="toolbox" />
           <Stack.Screen name="notes" />
+          <Stack.Screen name="reminders" />
           <Stack.Screen name="invoice" options={{presentation: 'modal', gestureEnabled: true}} />
           <Stack.Screen name="quote" options={{presentation: 'modal', gestureEnabled: true}} />
         </Stack>

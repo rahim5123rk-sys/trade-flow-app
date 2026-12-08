@@ -57,29 +57,11 @@ import {sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/e
 import {getNextInvoiceReference} from '../../src/services/formDocumentService';
 import {scheduleInvoiceOverdueReminder} from '../../src/services/notifications';
 import {computeDocumentTotals} from '../../src/utils/documentTotals';
+import {formatHumanDate, parseHumanDateMs} from '../../src/utils/humanDate';
+import DateField from '../../components/DateField';
 import {alertError} from '../../src/utils/errorAlert';
 import {useKeyboardVisible} from '../../src/hooks/useKeyboardVisible';
 
-// Human date format used by both expiry_date and issue_date ("1 August 2026").
-function formatIssueDate(d: Date): string {
-  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
-}
-
-// Parse the human due-date string ("1 August 2026") stored in expiry_date into
-// epoch ms. Returns null when it can't be parsed (reminder is then skipped).
-const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
-function parseDueDateMs(value: string): number | null {
-  if (!value?.trim()) return null;
-  const m = value.trim().toLowerCase().match(/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/);
-  if (m) {
-    const day = parseInt(m[1], 10);
-    const month = MONTHS.indexOf(m[2]);
-    const year = parseInt(m[3], 10);
-    if (month >= 0) return new Date(year, month, day).getTime();
-  }
-  const fallback = Date.parse(value);
-  return Number.isNaN(fallback) ? null : fallback;
-}
 
 // ─── Design tokens ──────────────────────────────────────────────────
 const GLASS_BG =
@@ -111,7 +93,7 @@ export default function CreateInvoiceScreen() {
   // The date the invoice was issued. Held in state and persisted, because it
   // used to be generated fresh at PDF-render time — so re-saving or even just
   // re-previewing an old invoice stamped today's date onto it.
-  const [issueDate, setIssueDate] = useState(formatIssueDate(new Date()));
+  const [issueDate, setIssueDate] = useState(formatHumanDate(new Date()));
   const [dueDate, setDueDate] = useState('');
   const [items, setItems] = useState<LineItem[]>([
     {description: '', quantity: 1, unitPrice: 0, vatPercent: 0},
@@ -195,7 +177,7 @@ export default function CreateInvoiceScreen() {
         // was actually created — never to today, which is what re-dated them.
         setIssueDate(
           existingDoc.issue_date
-            || (existingDoc.created_at ? formatIssueDate(new Date(existingDoc.created_at)) : ''),
+            || (existingDoc.created_at ? formatHumanDate(new Date(existingDoc.created_at)) : ''),
         );
         setItems(existingDoc.items?.length ? existingDoc.items : [{description: '', quantity: 1, unitPrice: 0, vatPercent: 0}]);
         setDiscountPercent(String(existingDoc.discount_percent || 0));
@@ -500,7 +482,7 @@ export default function CreateInvoiceScreen() {
 
       // Schedule (or clear) a local "invoice overdue" reminder on this device.
       if (resultDocId) {
-        const dueMs = parseDueDateMs(dueDate);
+        const dueMs = parseHumanDateMs(dueDate);
         void scheduleInvoiceOverdueReminder({
           documentId: resultDocId,
           invoiceRef: finalInvoiceRef,
@@ -729,23 +711,26 @@ export default function CreateInvoiceScreen() {
                 />
               </View>
               <View style={{flex: 1}}>
-                <Text style={[st.label, isDark && {color: theme.text.muted}]}>Due Date</Text>
-                <TextInput
-                  style={[st.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
+                <DateField
+                  label="Due Date"
                   value={dueDate}
-                  onChangeText={setDueDate}
+                  onChange={setDueDate}
+                  placeholder="No due date"
+                  clearable
+                  defaultDaysAhead={30}
+                  isDark={isDark}
+                  theme={theme}
                 />
               </View>
             </View>
             <View style={st.row}>
               <View style={{flex: 1}}>
-                <Text style={[st.label, isDark && {color: theme.text.muted}]}>Issue Date</Text>
-                <TextInput
-                  style={[st.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
+                <DateField
+                  label="Issue Date"
                   value={issueDate}
-                  onChangeText={setIssueDate}
-                  placeholder="1 August 2026"
-                  placeholderTextColor={isDark ? theme.text.placeholder : undefined}
+                  onChange={setIssueDate}
+                  isDark={isDark}
+                  theme={theme}
                 />
               </View>
             </View>

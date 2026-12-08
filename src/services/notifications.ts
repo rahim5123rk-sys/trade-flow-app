@@ -325,3 +325,122 @@ export async function sendPushNotification(
 export async function clearBadgeCount(): Promise<void> {
   await Notifications.setBadgeCountAsync(0);
 }
+// ─── Personal reminders (local, this device) ────────────────
+
+const REMINDER_TYPE = 'reminder';
+
+export type ReminderRepeatRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+/** Cancel the local notification currently armed for a reminder. */
+export async function cancelReminderNotification(
+  notificationId: string | null | undefined,
+): Promise<void> {
+  if (!notificationId) return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(notificationId);
+  } catch {
+    // Already fired or cancelled elsewhere - nothing to undo.
+  }
+}
+
+/**
+ * Arm a local notification for a reminder and return its identifier so the
+ * caller can store it and cancel/re-arm on edit.
+ *
+ * Returns null when there is nothing to schedule: no due date, permission
+ * refused, or a one-off whose time has already passed. Repeating reminders are
+ * still scheduled from a past due date — the calendar trigger just fires at the
+ * next matching slot, which is what "repeats daily at 8am" should do.
+ */
+export async function scheduleReminderNotification(params: {
+  reminderId: string;
+  title: string;
+  notes?: string | null;
+  dueAt: string | Date | null | undefined;
+  repeatRule?: ReminderRepeatRule;
+}): Promise<string | null> {
+  const { reminderId, title, notes, dueAt, repeatRule = 'none' } = params;
+  if (!dueAt) return null;
+
+  const due = dueAt instanceof Date ? dueAt : new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return null;
+
+  const repeats = repeatRule !== 'none';
+  if (!repeats && due.getTime() <= Date.now()) return null;
+
+  const hasPermission = await ensureNotificationPermissions();
+  if (!hasPermission) return null;
+
+  const content = {
+    title,
+    body: notes?.trim() || 'Reminder',
+    sound: 'default',
+    data: { type: REMINDER_TYPE, reminderId },
+  } as const;
+
+  let trigger: Notifications.NotificationTriggerInput;
+  switch (repeatRule) {
+    case 'daily':
+      trigger = {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: due.getHours(),
+        minute: due.getMinutes(),
+      };
+      break;
+    case 'weekly':
+      trigger = {
+        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+        // expo-notifications weekdays are 1-7 starting Sunday; JS getDay() is 0-6.
+        weekday: due.getDay() + 1,
+        hour: due.getHours(),
+        minute: due.getMinutes(),
+      };
+      break;
+    case 'monthly':
+      trigger = {
+        type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+        day: due.getDate(),
+        hour: due.getHours(),
+        minute: due.getMinutes(),
+      };
+      break;
+    case 'yearly':
+      trigger = {
+        type: Notifications.SchedulableTriggerInputTypes.YEARLY,
+        // expo-notifications months are 0-indexed, matching Date#getMonth().
+        month: due.getMonth(),
+        day: due.getDate(),
+        hour: due.getHours(),
+        minute: due.getMinutes(),
+      };
+      break;
+    default:
+      trigger = {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: due,
+      };
+  }
+
+  try {
+    return await Notifications.scheduleNotificationAsync({ content, trigger });
+  } catch (e) {
+    console.warn('Failed to schedule reminder notification:', e);
+    return null;
+  }
+}
+
+/**
+ * Cancel the old notification and arm a new one in a single step. Used on every
+ * edit, and on completing/uncompleting a reminder.
+ */
+export async function rescheduleReminderNotification(params: {
+  reminderId: string;
+  title: string;
+  notes?: string | null;
+  dueAt: string | Date | null | undefined;
+  repeatRule?: ReminderRepeatRule;
+  previousNotificationId?: string | null;
+}): Promise<string | null> {
+  await cancelReminderNotification(params.previousNotificationId);
+  return scheduleReminderNotification(params);
+}

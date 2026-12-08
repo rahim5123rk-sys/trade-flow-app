@@ -54,6 +54,8 @@ import {
 import {createQuoteResponseToken, sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/email';
 import {getNextQuoteReference} from '../../src/services/formDocumentService';
 import {computeDocumentTotals} from '../../src/utils/documentTotals';
+import {formatHumanDate} from '../../src/utils/humanDate';
+import DateField from '../../components/DateField';
 import ConfettiBurst from '../../components/ConfettiBurst';
 import {DS, secondaryColors, tabular} from '../../constants/designSystem';
 import {alertError} from '../../src/utils/errorAlert';
@@ -66,11 +68,6 @@ const GLASS_BORDER = 'rgba(255,255,255,0.80)';
 
 const fmtCurrency = (n: number) =>
   `£${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
-
-// Human date format used by both expiry_date and issue_date ("1 August 2026").
-function formatIssueDate(d: Date): string {
-  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
-}
 
 export default function CreateQuoteScreen() {
   const {theme, isDark} = useAppTheme();
@@ -99,7 +96,7 @@ export default function CreateQuoteScreen() {
   // The date the quote was issued. Held in state and persisted, because it used
   // to be generated fresh at PDF-render time — so re-saving or even just
   // re-previewing an old quote stamped today's date onto it.
-  const [issueDate, setIssueDate] = useState(formatIssueDate(new Date()));
+  const [issueDate, setIssueDate] = useState(formatHumanDate(new Date()));
   const [expiryDate, setExpiryDate] = useState('');
   const [items, setItems] = useState<LineItem[]>([
     {description: '', quantity: 1, unitPrice: 0, vatPercent: 0},
@@ -171,7 +168,7 @@ export default function CreateQuoteScreen() {
         // was actually created — never to today, which is what re-dated them.
         setIssueDate(
           existingDoc.issue_date
-            || (existingDoc.created_at ? formatIssueDate(new Date(existingDoc.created_at)) : ''),
+            || (existingDoc.created_at ? formatHumanDate(new Date(existingDoc.created_at)) : ''),
         );
         setItems(existingDoc.items?.length ? existingDoc.items : [{description: '', quantity: 1, unitPrice: 0, vatPercent: 0}]);
         setDiscountPercent(String(existingDoc.discount_percent || 0));
@@ -689,23 +686,26 @@ export default function CreateQuoteScreen() {
                 />
               </View>
               <View style={{flex: 1}}>
-                <Text style={st.label}>Valid Until</Text>
-                <TextInput
-                  style={st.input}
+                <DateField
+                  label="Valid Until"
                   value={expiryDate}
-                  onChangeText={setExpiryDate}
+                  onChange={setExpiryDate}
+                  placeholder="No expiry"
+                  clearable
+                  defaultDaysAhead={30}
+                  isDark={isDark}
+                  theme={theme}
                 />
               </View>
             </View>
             <View style={st.row}>
               <View style={{flex: 1}}>
-                <Text style={st.label}>Issue Date</Text>
-                <TextInput
-                  style={st.input}
+                <DateField
+                  label="Issue Date"
                   value={issueDate}
-                  onChangeText={setIssueDate}
-                  placeholder="1 August 2026"
-                  placeholderTextColor="#94a3b8"
+                  onChange={setIssueDate}
+                  isDark={isDark}
+                  theme={theme}
                 />
               </View>
             </View>

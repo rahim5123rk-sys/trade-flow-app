@@ -1154,7 +1154,22 @@ export default function DashboardScreen() {
             </View>
             <View style={{flex: 1}}>
               <Text style={[s.bottomCardTitle, {color: theme.text.title}]}>Notes</Text>
-              <Text style={[s.bottomCardSubtitle, {color: theme.text.muted}]}>Quick notes & reminders</Text>
+              <Text style={[s.bottomCardSubtitle, {color: theme.text.muted}]}>Quick notes & lists</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={theme.text.muted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[s.bottomCard, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}
+            activeOpacity={0.78}
+            onPress={() => router.push('/(app)/reminders' as any)}
+          >
+            <View style={[s.bottomCardIcon, {backgroundColor: 'rgba(37,99,235,0.10)'}]}>
+              <Ionicons name="alarm" size={22} color={DS.accent} />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={[s.bottomCardTitle, {color: theme.text.title}]}>Reminders</Text>
+              <Text style={[s.bottomCardSubtitle, {color: theme.text.muted}]}>Get a nudge when it&apos;s due</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={theme.text.muted} />
           </TouchableOpacity>
