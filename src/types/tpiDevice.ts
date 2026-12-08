@@ -109,6 +109,14 @@ export interface TpiGasAnalyserReading {
   ambientTemp: number | null;
   /** Differential pressure (for SP620 manometer) */
   pressure: number | null;
+  /**
+   * The device's own words on the O2 characteristic while the cell is not yet
+   * measuring, e.g. "Initializing - 0". Null when O2 is a real reading, and
+   * null when the value is simply unavailable — it is set only when the
+   * instrument positively states it is warming up.
+   */
+  o2StatusText?: string | null;
+
   /** Efficiency % - from TPI_CHAR_EFFICIENCY (NaN when not combusting) */
   efficiency: number | null;
   /** Timestamp of the reading */

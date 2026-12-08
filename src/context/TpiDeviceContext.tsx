@@ -200,7 +200,20 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
     if (!o2SensorLive && isO2SensorLive(rawReading?.o2)) setO2SensorLive(true);
   }, [rawReading?.o2, o2SensorLive]);
 
-  const isInitialising = connectionStatus === 'connected' && !o2SensorLive;
+  /**
+   * True only while the instrument itself says a sensor is not ready — it puts
+   * "Initializing - 0" on the O2 characteristic for about 21 seconds after a
+   * cold power-on, and says nothing of the kind when it is already warm.
+   *
+   * Deliberately driven by that statement rather than by a missing O2 value.
+   * The two are not the same thing: a faulty cell also produces no value, and
+   * treating that as warm-up would disable controls indefinitely. When the
+   * statement stops, this stops; an analyser that was already on never makes
+   * it, so nothing is gated at all.
+   */
+  const isInitialising = connectionStatus === 'connected'
+    && !o2SensorLive
+    && !!rawReading?.o2StatusText;
 
   const latestReading: TpiCompleteReading | null = useMemo(() => {
     if (!rawReading) return null;
@@ -305,7 +318,8 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       setServices([]);
       setLiveValues({});
       setDeviceMetadata(null);
-      // A new session starts cold, even on the same analyser.
+      // A new session makes no assumption either way: the analyser may have
+      // been on for an hour, in which case it never reports warming up.
       setO2SensorLive(false);
 
       // Always tear down first. The previous session's disconnect may still

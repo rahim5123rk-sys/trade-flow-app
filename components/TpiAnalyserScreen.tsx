@@ -76,6 +76,17 @@ export function TpiAnalyserScreen({
   // Diagnostic capture. The DC710's status and mode bytes are undocumented and
   // are probably its own warm-up flag; reading them from a real power-up is
   // the only way to find out what they mean.
+  /**
+   * Starting the pump is blocked only while the analyser itself reports that
+   * its O2 cell is still initialising, and it unblocks the moment that stops —
+   * no timer involved. An analyser that was already switched on never reports
+   * warming up, so it is never blocked for a second.
+   *
+   * Stop is never blocked. Whatever state the app thinks the instrument is in,
+   * stopping a running pump must always be possible.
+   */
+  const warmingUpBlocked = isInitialising;
+
   const [capturing, setCapturing] = useState(false);
   const [captureSecs, setCaptureSecs] = useState(0);
   const stopCaptureRef = useRef(false);
@@ -399,19 +410,19 @@ export function TpiAnalyserScreen({
             <View style={styles.pumpBtnRow}>
               <TouchableOpacity
                 onPress={() => sendPumpCommand(true)}
-                disabled={pumpSending || pumpOn}
+                disabled={pumpSending || pumpOn || warmingUpBlocked}
                 activeOpacity={0.85}
                 style={[
                   styles.pumpBtn,
                   {
-                    backgroundColor: pumpOn ? (isDark ? '#1E293B' : '#F1F5F9') : green,
-                    borderColor: pumpOn ? border : green,
-                    opacity: pumpSending ? 0.6 : 1,
+                    backgroundColor: (pumpOn || warmingUpBlocked) ? (isDark ? '#1E293B' : '#F1F5F9') : green,
+                    borderColor: (pumpOn || warmingUpBlocked) ? border : green,
+                    opacity: (pumpSending || warmingUpBlocked) ? 0.6 : 1,
                   },
                 ]}
               >
-                <Ionicons name="play" size={16} color={pumpOn ? textMuted : '#FFFFFF'} />
-                <Text style={[styles.pumpBtnText, {color: pumpOn ? textMuted : '#FFFFFF'}]}>
+                <Ionicons name="play" size={16} color={(pumpOn || warmingUpBlocked) ? textMuted : '#FFFFFF'} />
+                <Text style={[styles.pumpBtnText, {color: (pumpOn || warmingUpBlocked) ? textMuted : '#FFFFFF'}]}>
                   Start
                 </Text>
               </TouchableOpacity>
@@ -435,6 +446,13 @@ export function TpiAnalyserScreen({
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {warmingUpBlocked && (
+              <Text style={[styles.initHint, {color: textMuted, paddingTop: 8, paddingBottom: 0}]}>
+                Pump available once the analyser finishes initialising. Stop
+                stays available throughout.
+              </Text>
+            )}
 
             {pumpError && (
               <Text style={[styles.errorText, {color: red}]}>{pumpError}</Text>
@@ -521,8 +539,11 @@ export function TpiAnalyserScreen({
 
             {isInitialising && (
               <Text style={[styles.initHint, {color: textMuted}]}>
-                Warming up — readings appear once the sensors settle. Leave the
-                probe in fresh air until then.
+                {latestReading?.o2StatusText
+                  ? `Analyser reports "${latestReading.o2StatusText}". `
+                  : ''}
+                Readings appear once the sensors settle. Leave the probe in
+                fresh air until then.
               </Text>
             )}
 

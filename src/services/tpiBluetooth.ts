@@ -38,7 +38,7 @@ import {
     type TpiGasAnalyserReading,
     type TpiModel
 } from '../types/tpiDevice';
-import {parseBatteryLevel} from '../utils/bleParsing';
+import {classifyReadingValue, parseBatteryLevel} from '../utils/bleParsing';
 
 // ─── Types for discovery mode ───────────────────────────────────
 
@@ -317,10 +317,26 @@ export function subscribeToReadings(
 
         if (!characteristic?.value) return;
 
-        const parsed = parseCharacteristicValue(key, characteristic.value);
-        if (parsed !== null) {
+        const classified = classifyReadingValue(characteristic.value);
+
+        if (classified.value !== null) {
           onReading({
-            [field]: parsed,
+            [field]: classified.value,
+            // A number means this sensor is measuring, so any warm-up
+            // statement it was making is over.
+            ...(key === 'o2' ? {o2StatusText: null} : {}),
+            timestamp: new Date(),
+          } as Partial<TpiGasAnalyserReading>);
+          return;
+        }
+
+        // Not a number. Previously this was dropped entirely, so the app never
+        // learned that the instrument had said "Initializing - 0" — it only
+        // saw a missing value, which is indistinguishable from a fault.
+        if (key === 'o2') {
+          onReading({
+            o2: null,
+            o2StatusText: classified.warmingUp ? classified.statusText : null,
             timestamp: new Date(),
           } as Partial<TpiGasAnalyserReading>);
         }
@@ -405,52 +421,6 @@ export async function readBatteryLevel(deviceId: string): Promise<number | null>
 
 // ─── Data Parsing ───────────────────────────────────────────────
 
-/**
- * Parse a BLE characteristic value into a number.
- *
- * The DC710 sends values as base64-encoded ASCII strings.
- * Examples from discovery:
- *   O2 → "20.9"
- *   CO → "0.0"
- *   Flue temp → "16.17"
- *   Ambient temp → "15.39"
- *   Efficiency → "nan" (when not combusting)
- */
-function parseCharacteristicValue(
-  _readingKey: string,
-  base64Value: string,
-): number | null {
-  try {
-    // Decode base64 → ASCII string
-    const decoded = atob(base64Value);
-    const trimmed = decoded.trim();
-
-    // DC710 sends "nan" when value is unavailable (e.g. efficiency when pump off)
-    if (trimmed.toLowerCase() === 'nan' || trimmed.toLowerCase() === 'inf') {
-      return null;
-    }
-
-    // Parse as float - the DC710 sends plain numeric strings
-    const numValue = parseFloat(trimmed);
-    if (isFinite(numValue)) {
-      return Math.round(numValue * 100) / 100; // 2 decimal places
-    }
-
-    // Fallback: try extracting number from mixed content
-    const numMatch = trimmed.match(/-?[\d.]+/);
-    if (numMatch) {
-      const extracted = parseFloat(numMatch[0]);
-      if (isFinite(extracted)) {
-        return Math.round(extracted * 100) / 100;
-      }
-    }
-
-    return null;
-  } catch {
-    console.warn('[TPI BLE] Failed to parse characteristic value');
-    return null;
-  }
-}
 
 // ─── Connection Monitoring ──────────────────────────────────────
 
