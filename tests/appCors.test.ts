@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appCorsHeadersFor } from '../supabase/functions/_shared/app-cors.ts';
+import { appCorsHeadersFor } from '../supabase/functions/_shared/app-cors';
 
 /**
  * The second CORS fault of the same family, so it gets a test.

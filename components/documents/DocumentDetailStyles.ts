@@ -138,6 +138,21 @@ export const styles = StyleSheet.create({
     backgroundColor: DS.secondaryBg,
   },
   secondaryBtnText: {color: DS.secondaryText, fontWeight: '700', fontSize: 14},
+  // Invoice-this-certificate. Its own row and an accent outline: billing for
+  // the work is the next thing that happens after a form is signed, so it
+  // should read as a step forward rather than as another way to send a file.
+  invoiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 14,
+    borderRadius: DS.radius,
+    backgroundColor: DS.secondaryBg,
+    borderWidth: 1,
+    borderColor: DS.accent,
+  },
+  invoiceBtnText: {color: DS.accent, fontWeight: '700', fontSize: 14},
   // Overdue reminder
   overdueBtn: {
     flexDirection: 'row',

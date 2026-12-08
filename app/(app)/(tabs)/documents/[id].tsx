@@ -1058,6 +1058,29 @@ export default function DocumentDetailScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Bill for the work. Gas forms only — an invoice does not need a
+            button that raises another invoice. The source document id is all
+            that is passed; the invoice screen reads the landlord, the property
+            and the work from the row itself, so the two screens cannot
+            disagree about what was on the certificate. */}
+        {isGasForm ? (
+          <TouchableOpacity
+            style={styles.invoiceBtn}
+            onPress={() => {
+              hapticLight();
+              router.push({
+                pathname: '/(app)/invoice' as any,
+                params: {fromDocument: doc.id},
+              });
+            }}
+            disabled={isBusy}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="receipt-outline" size={18} color={DS.accent} />
+            <Text style={styles.invoiceBtnText}>Create invoice from this</Text>
+          </TouchableOpacity>
+        ) : null}
+
         {isOverdue ? (
           <TouchableOpacity
             style={[styles.overdueBtn]}

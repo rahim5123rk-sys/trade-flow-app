@@ -59,6 +59,8 @@ import {scheduleInvoiceOverdueReminder} from '../../src/services/notifications';
 import {computeDocumentTotals} from '../../src/utils/documentTotals';
 import {formatHumanDate, parseHumanDateMs} from '../../src/utils/humanDate';
 import DateField from '../../components/DateField';
+import {buildInvoiceLineFromDocument} from '../../src/utils/invoiceFromDocument';
+import {parseLockedPayload} from '../../src/services/pdf/registry';
 import {alertError} from '../../src/utils/errorAlert';
 import {useKeyboardVisible} from '../../src/hooks/useKeyboardVisible';
 
@@ -72,7 +74,7 @@ const fmtCurrency = (n: number) =>
   `£${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 export default function CreateInvoiceScreen() {
-  const {id, editId} = useLocalSearchParams<{id?: string; editId?: string}>();
+  const {id, editId, fromDocument} = useLocalSearchParams<{id?: string; editId?: string; fromDocument?: string}>();
   const {userProfile} = useAuth();
   const {isPro} = useSubscription();
   const insets = useSafeAreaInsets();
@@ -141,7 +143,7 @@ export default function CreateInvoiceScreen() {
   useEffect(() => {
     loadInitialData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userProfile, id, editId]);
+  }, [userProfile, id, editId, fromDocument]);
 
   const loadInitialData = async () => {
     if (!userProfile?.company_id) return;
@@ -280,6 +282,55 @@ export default function CreateInvoiceScreen() {
           ]);
         }
         if (jobData.notes) setNotes(jobData.notes);
+      }
+    }
+
+    // ─── Raised from a finished certificate ────────────────────
+    //
+    // Everything comes off the source document: the landlord from the
+    // snapshot's billing keys, the property from job_address, and the line
+    // description from the locked payload. Read through the same two helpers
+    // the edit path uses, so a certificate saved before the snapshot fix
+    // prefills the landlord's real address rather than the site's.
+    if (fromDocument) {
+      const {data: sourceDoc} = await supabase
+        .from('documents')
+        .select('id, reference, type, issue_date, customer_id, customer_snapshot, job_address, job_id, payment_info')
+        .eq('id', fromDocument)
+        .maybeSingle();
+
+      if (sourceDoc) {
+        const snap = sourceDoc.customer_snapshot;
+        const siteFields = resolveSiteAddressFields(sourceDoc.job_address, snap);
+        const billingFields = resolveBillingAddressFields(snap);
+
+        if (snap) {
+          setCustomerForm({
+            customerId: sourceDoc.customer_id || null,
+            customerName: snap.name || '',
+            customerCompany: snap.company_name || '',
+            addressLine1: billingFields.addressLine1,
+            addressLine2: billingFields.addressLine2,
+            city: billingFields.city,
+            region: '',
+            postCode: billingFields.postCode,
+            phone: snap.phone || '',
+            email: snap.email || '',
+            ...siteFields,
+            siteContactName: snap.site_contact_name || '',
+            siteContactEmail: snap.site_contact_email || '',
+            siteContactPhone: '',
+            siteContactTitle: '',
+          });
+          setPrefilled(true);
+        }
+
+        // Carries the job link through, so an invoice raised from a
+        // certificate that came from a job stays attached to that job.
+        if (sourceDoc.job_id) setJobId(sourceDoc.job_id);
+
+        const payload = parseLockedPayload(sourceDoc.payment_info);
+        setItems([buildInvoiceLineFromDocument(sourceDoc, payload)]);
       }
     }
 
@@ -753,7 +804,9 @@ export default function CreateInvoiceScreen() {
                 <Ionicons name="checkmark" size={14} color={UI.status.complete} />
               </View>
               <Text style={st.prefillText}>
-                Customer details prefilled from job
+                {fromDocument
+                  ? 'Landlord and property details prefilled from the certificate'
+                  : 'Customer details prefilled from job'}
               </Text>
             </Animated.View>
           )}
