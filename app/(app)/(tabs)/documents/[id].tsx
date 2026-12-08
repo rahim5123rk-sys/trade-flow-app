@@ -13,7 +13,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -43,6 +42,7 @@ import {generateDocument, generateDocumentBase64, generateDocumentUrl} from '../
 import type {BreakdownReportLockedPayload} from '../../../../src/services/breakdownReportPdfGenerator';
 import type {CommissioningLockedPayload} from '../../../../src/services/commissioningPdfGenerator';
 import type {CP12LockedPayload} from '../../../../src/services/cp12PdfGenerator';
+import {buildDocumentEmailSubject, resolveSiteAddressLabel} from '../../../../src/utils/documentEmailSubject';
 import type {DecommissioningLockedPayload} from '../../../../src/services/decommissioningPdfGenerator';
 import {duplicateDocument, editDocument, formatDisplayDate} from '../../../../src/services/documentActions';
 import {cancelInvoiceOverdueReminder} from '../../../../src/services/notifications';
@@ -57,6 +57,22 @@ import {
 import type {ServiceRecordLockedPayload} from '../../../../src/services/serviceRecordPdfGenerator';
 import type {WarningNoticeLockedPayload} from '../../../../src/services/warningNoticePdfGenerator';
 import {Document} from '../../../../src/types';
+import {alertError} from '../../../../src/utils/errorAlert';
+
+// Human labels per document kind. Module scope because both the email subject
+// and the send path need them.
+const DOCUMENT_LABELS: Record<string, string> = {
+  cp12: 'Gas Safety Certificate',
+  service_record: 'Service Record',
+  commissioning: 'Commissioning Certificate',
+  decommissioning: 'Decommissioning Certificate',
+  warning_notice: 'Warning Notice',
+  breakdown_report: 'Breakdown Report',
+  installation_cert: 'Installation Certificate',
+  invoice: 'Invoice',
+  quote: 'Quote',
+};
+
 
 const INVOICE_STATUSES = ['Draft', 'Sent', 'Unpaid', 'Paid', 'Overdue'];
 const QUOTE_STATUSES = ['Draft', 'Sent', 'Accepted', 'Declined'];
@@ -309,7 +325,7 @@ export default function DocumentDetailScreen() {
         });
       }
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to share PDF.');
+      alertError(e.message, 'share the PDF');
     }
     setSharing(false);
   };
@@ -323,7 +339,7 @@ export default function DocumentDetailScreen() {
       const pdfUrl = await generateRegisteredPdfUrl(payload, userProfile.company_id, doc.reference || '');
       await WebBrowser.openBrowserAsync(pdfUrl);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to open document view.');
+      alertError(e.message, 'open the document');
     }
     setViewing(false);
   };
@@ -337,7 +353,7 @@ export default function DocumentDetailScreen() {
       const pdfUrl = await generateDocumentUrl(docData, userProfile.company_id);
       await WebBrowser.openBrowserAsync(pdfUrl);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to open document view.');
+      alertError(e.message, 'open the document');
     }
     setViewing(false);
   };
@@ -421,12 +437,23 @@ export default function DocumentDetailScreen() {
       return;
     }
 
-    const typeLabel = doc.type === 'invoice' ? 'Invoice' : doc.type === 'quote' ? 'Quote' : null;
-    const defaultSubject = cp12P
-      ? `Landlord Gas Safety Record for ${cp12P.pdfData.propertyAddress || doc.customer_snapshot?.address || 'Property'}`
-      : typeLabel
-        ? `${typeLabel} ${doc.reference || `#${String(doc.number).padStart(4, '0')}`} - ${doc.customer_snapshot?.name || 'Customer'}`
-        : `${doc.reference || 'Service Record'} - ${doc.customer_snapshot?.name || 'Customer'}`;
+    // Lead with the property for every document, not just CP12. The other six
+    // gas forms used to go out as "REF-0003 - Mr Landlord", which tells a
+    // landlord with several properties nothing about which one it concerns.
+    const isAccountingDoc = doc.type === 'invoice' || doc.type === 'quote';
+    const formLabel = cp12P
+      ? 'Landlord Gas Safety Record'
+      : DOCUMENT_LABELS[payload?.kind || doc.type] || 'Service Record';
+    const defaultSubject = buildDocumentEmailSubject({
+      formLabel,
+      reference: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
+      // CP12 carries the property on its locked payload; others resolve it
+      // from the document's job address.
+      siteAddress: (cp12P?.pdfData.propertyAddress || '').trim()
+        || resolveSiteAddressLabel(doc as any),
+      customerName: doc.customer_snapshot?.name || '',
+      includeReference: isAccountingDoc,
+    });
     setEmailSubject(defaultSubject.trim());
     setDefaultSendEmails(recipients);
     setAdditionalSendEmails([]);
@@ -451,18 +478,6 @@ export default function DocumentDetailScreen() {
 
     setSendingEmail(true);
     try {
-      const formLabelMap: Record<string, string> = {
-        cp12: 'Gas Safety Certificate',
-        service_record: 'Service Record',
-        commissioning: 'Commissioning Certificate',
-        decommissioning: 'Decommissioning Certificate',
-        warning_notice: 'Warning Notice',
-        breakdown_report: 'Breakdown Report',
-        installation_cert: 'Installation Certificate',
-        invoice: 'Invoice',
-        quote: 'Quote',
-      };
-
       let pdfBase64: string;
       if (payload) {
         // Gas forms - use locked payload registry
@@ -475,8 +490,8 @@ export default function DocumentDetailScreen() {
       }
 
       const formLabel = payload
-        ? (formLabelMap[payload.kind] || doc.type)
-        : (formLabelMap[doc.type] || doc.type);
+        ? (DOCUMENT_LABELS[payload.kind] || doc.type)
+        : (DOCUMENT_LABELS[doc.type] || doc.type);
 
       await sendCp12CertificateEmail({
         to: recipients,
@@ -503,7 +518,7 @@ export default function DocumentDetailScreen() {
       // the updated delivery tracker (SuccessCheck fires the success haptic).
       setEmailSuccess(true);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to send email.');
+      alertError(e.message, 'send that email');
     }
     setSendingEmail(false);
   };
@@ -759,7 +774,7 @@ export default function DocumentDetailScreen() {
       setShowOverdueModal(false);
       Alert.alert('Reminder sent', `Overdue reminder emailed to ${recipients.join(', ')}.`);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to send overdue reminder.');
+      alertError(e.message, 'send the overdue reminder');
     } finally {
       setSendingOverdue(false);
     }
@@ -767,7 +782,7 @@ export default function DocumentDetailScreen() {
 
   return (
     <>
-    <ScrollView style={[styles.container, isDark && {backgroundColor: theme.surface.base}]} contentContainerStyle={{paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40}}>
+    <ScrollView automaticallyAdjustKeyboardInsets style={[styles.container, isDark && {backgroundColor: theme.surface.base}]} contentContainerStyle={{paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40}}>
       {/* Top nav row */}
       <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
         <GlassIconButton onPress={() => router.replace('/(app)/documents' as any)} />
@@ -1066,7 +1081,7 @@ export default function DocumentDetailScreen() {
                 <Ionicons name="close" size={22} color={isDark ? theme.text.muted : UI.text.muted} />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{maxHeight: 420}} keyboardShouldPersistTaps="handled">
+            <ScrollView automaticallyAdjustKeyboardInsets style={{maxHeight: 420}} keyboardShouldPersistTaps="handled">
               <Text style={[styles.overdueFieldLabel, isDark && {color: theme.text.muted}]}>Subject</Text>
               <TextInput
                 style={[styles.overdueInput, isDark && {color: theme.text.title, borderColor: theme.surface.border, backgroundColor: theme.surface.elevated}]}
@@ -1138,7 +1153,7 @@ export default function DocumentDetailScreen() {
         onRequestClose={() => setShowEmailModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <KeyboardAvoidingView behavior={undefined}>
             <View style={[styles.modalCard, isDark && {backgroundColor: theme.surface.card}]}>
               <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Send Document Email</Text>
 

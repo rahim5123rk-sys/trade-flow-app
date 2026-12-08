@@ -44,6 +44,7 @@ import {
   generateCP12PdfUrl,
 } from '../../../src/services/cp12PdfGenerator';
 import {sanitizeRecipients, sendCp12CertificateEmail} from '../../../src/services/email';
+import {alertError} from '../../../src/utils/errorAlert';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -355,7 +356,7 @@ export default function ReviewSign() {
       const url = await generateCP12PdfUrl(lockedPayload, userProfile.company_id);
       await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to generate preview.');
+      alertError(e.message, 'generate the preview');
     } finally {
       setProcessingAction(null);
     }
@@ -505,9 +506,9 @@ export default function ReviewSign() {
 
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={undefined}
       >
-        <ScrollView
+        <ScrollView automaticallyAdjustKeyboardInsets
           style={s.scroll}
           contentContainerStyle={{paddingBottom: TAB_BAR_HEIGHT + 100}}
           showsVerticalScrollIndicator={false}

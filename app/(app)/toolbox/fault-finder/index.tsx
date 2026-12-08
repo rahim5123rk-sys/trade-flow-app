@@ -41,8 +41,8 @@ export default function FaultFinderHome() {
       <LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} />
       <DisclaimerModal />
 
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets
           style={s.scroll}
           contentContainerStyle={{paddingBottom: TAB_BAR_HEIGHT + 100}}
           showsVerticalScrollIndicator={false}

@@ -19,6 +19,7 @@ import {BreakdownReportPdfData} from '../../../../src/services/breakdownReportPd
 import {sanitizeRecipients} from '../../../../src/services/email';
 import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference, previewFormDocument} from '../../../../src/services/formDocumentService';
 import {formatGBDate, parseGBDate} from '../../../../src/utils/dates';
+import {alertError} from '../../../../src/utils/errorAlert';
 
 const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 68;
 const STEPS = ['Details', 'Repair', 'Review'];
@@ -51,7 +52,7 @@ export default function BreakdownReviewSignScreen() {
     try {
       await previewFormDocument({config: {kind: 'breakdown_report', documentType: 'breakdown_report', label: 'Breakdown Report'}, companyId: userProfile.company_id, userId: userProfile.id, certRef, pdfData});
     } catch (error: any) {
-      Alert.alert('Error', error?.message || 'Failed to generate preview.');
+      alertError(error?.message, 'generate the preview');
     } finally {setProcessingAction(null);}
   };
 
@@ -67,7 +68,7 @@ export default function BreakdownReviewSignScreen() {
     } catch (error: any) {Alert.alert('Error', error?.message || 'Failed to save breakdown report.');} finally {setProcessingAction(null);}
   };
 
-  return <View style={styles.root}><LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} /><KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}><FormHeader title={editingDocumentId ? 'Edit Breakdown Report' : 'Review & Sign'} subtitle={editingDocumentId ? 'Update the saved report' : 'Step 3 of 3'} /><FormStepIndicator steps={STEPS} current={3} />
+  return <View style={styles.root}><LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} /><KeyboardAvoidingView style={{flex: 1}} behavior={undefined}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}><FormHeader title={editingDocumentId ? 'Edit Breakdown Report' : 'Review & Sign'} subtitle={editingDocumentId ? 'Update the saved report' : 'Step 3 of 3'} /><FormStepIndicator steps={STEPS} current={3} />
     <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}><Text style={[styles.cardTitle, {color: theme.text.title}]}>Summary</Text><View style={styles.summaryRow}><Ionicons name="person-outline" size={16} color="#D97706" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{customerForm.customerName || 'Customer'}</Text></View><View style={styles.summaryRow}><Ionicons name="home-outline" size={16} color="#D97706" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{propertyAddress || 'No property address'}</Text></View><View style={styles.summaryRow}><Ionicons name="build-outline" size={16} color="#D97706" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{appliance ? `${appliance.category} • ${appliance.make} ${appliance.model}` : 'No appliance saved'}</Text></View><View style={styles.summaryRow}><Ionicons name="bookmark-outline" size={16} color="#D97706" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{certRef || 'Reference will be generated'}</Text></View></View>
     <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}><Text style={[styles.cardTitle, {color: theme.text.title}]}>Report Date</Text><TouchableOpacity style={[styles.dateButton, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]} onPress={() => setShowDatePicker(true)}><Ionicons name="calendar-outline" size={18} color="#D97706" /><Text style={[styles.dateText, {color: theme.text.title}]}>{reportDate}</Text></TouchableOpacity>{showDatePicker ? <DateTimePicker value={parseGBDate(reportDate)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(_e: DateTimePickerEvent, date?: Date) => {setShowDatePicker(Platform.OS === 'ios'); if (date) setReportDate(formatGBDate(date));}} /> : null}</View>
     <View style={{marginBottom: 16}}>

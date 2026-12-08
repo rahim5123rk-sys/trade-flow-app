@@ -40,6 +40,7 @@ import {setPendingJobDocumentLink} from '../../../../../src/services/jobDocument
 import {generateJobSheet} from '../../../../../src/services/pdfGenerator';
 import {getSignedUrl, getSignedUrls, uploadImage} from '../../../../../src/services/storage';
 import {Document, Job} from '../../../../../src/types';
+import {alertError} from '../../../../../src/utils/errorAlert';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -240,7 +241,7 @@ export default function JobDetailScreen() {
       setShowAttachModal(false);
       await fetchJobData();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Could not attach document.');
+      alertError(e?.message, 'attach that document');
     } finally {
       setAttachingDocumentId(null);
     }
@@ -262,7 +263,7 @@ export default function JobDetailScreen() {
           onPress: async () => {
             const {error} = await supabase.from('documents').update({job_id: null}).eq('id', docItem.id);
             if (error) {
-              Alert.alert('Error', error.message || 'Could not detach document.');
+              alertError(error.message, 'detach that document');
               return;
             }
             setAttachedDocuments((prev) => prev.filter((d) => d.id !== docItem.id));
@@ -275,7 +276,7 @@ export default function JobDetailScreen() {
           onPress: async () => {
             const {error} = await supabase.from('documents').delete().eq('id', docItem.id);
             if (error) {
-              Alert.alert('Error', error.message || 'Could not delete document.');
+              alertError(error.message, 'delete that document');
               return;
             }
             setAttachedDocuments((prev) => prev.filter((d) => d.id !== docItem.id));
@@ -319,7 +320,7 @@ export default function JobDetailScreen() {
       if (error) throw error;
       fetchJobData();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Could not update status.');
+      alertError(e?.message, 'update the status');
     } finally {
       setUpdating(false);
     }

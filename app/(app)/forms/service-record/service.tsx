@@ -291,8 +291,8 @@ export default function ServiceScreen() {
         style={StyleSheet.absoluteFill}
       />
 
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets
           contentContainerStyle={[s.scroll, {paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + 120}]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"

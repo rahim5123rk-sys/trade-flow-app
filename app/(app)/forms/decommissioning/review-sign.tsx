@@ -19,6 +19,7 @@ import {DecommissioningPdfData} from '../../../../src/services/decommissioningPd
 import {sanitizeRecipients} from '../../../../src/services/email';
 import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference, previewFormDocument} from '../../../../src/services/formDocumentService';
 import {formatGBDate, parseGBDate} from '../../../../src/utils/dates';
+import {alertError} from '../../../../src/utils/errorAlert';
 
 const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 68;
 const STEPS = ['Details', 'Decommission', 'Review'];
@@ -106,7 +107,7 @@ export default function DecommissioningReviewSignScreen() {
         pdfData,
       });
     } catch (error: any) {
-      Alert.alert('Error', error?.message || 'Failed to generate preview.');
+      alertError(error?.message, 'generate the preview');
     } finally {
       setProcessingAction(null);
     }
@@ -192,8 +193,8 @@ export default function DecommissioningReviewSignScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} />
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}>
           <FormHeader title={editingDocumentId ? 'Edit Decommissioning' : 'Review & Sign'} subtitle={editingDocumentId ? 'Update the saved certificate' : 'Step 3 of 3'} />
           <FormStepIndicator steps={STEPS} current={3} />
 

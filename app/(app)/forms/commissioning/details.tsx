@@ -98,8 +98,8 @@ export default function CommissioningStepScreen() {
   return (
     <View style={styles.root}>
       <LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} />
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets
           contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 110}}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}

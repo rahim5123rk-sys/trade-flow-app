@@ -20,6 +20,7 @@ import {Colors, UI} from '../../../constants/theme';
 import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
+import {alertError} from '../../../src/utils/errorAlert';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -111,7 +112,7 @@ export default function CompanyDetailsScreen() {
       Alert.alert('Saved', 'Company details updated.');
       router.back();
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to save company details.');
+      alertError(error.message, 'save your company details');
     } finally {
       setIsSaving(false);
     }

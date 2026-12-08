@@ -19,6 +19,7 @@ import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
 import {useSubscription} from '../../../src/context/SubscriptionContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
+import {alertError} from '../../../src/utils/errorAlert';
 
 type XeroStatus = {
   connected: boolean;
@@ -95,7 +96,7 @@ export default function IntegrationsScreen() {
               if (error) throw error;
               await loadStatus();
             } catch (e: any) {
-              Alert.alert('Error', e?.message || 'Could not disconnect.');
+              alertError(e?.message, 'disconnect that integration');
             } finally {
               setDisconnecting(false);
             }

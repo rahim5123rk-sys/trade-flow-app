@@ -42,6 +42,8 @@ import {
   setCalendarSyncEnabled,
 } from '../../../src/services/calendarSync';
 import {getSignedUrl, uploadImage} from '../../../src/services/storage';
+import {alertError} from '../../../src/utils/errorAlert';
+import {switchColors} from '../../../src/utils/switchColors';
 
 const SETTINGS_TIPS: OnboardingTip[] = [
   {
@@ -181,8 +183,7 @@ const SettingRow = ({
         <Switch
           value={toggleValue}
           onValueChange={onToggle}
-          trackColor={{false: isDark ? theme.surface.divider : UI.surface.divider, true: theme.brand.primary}}
-          thumbColor={'#fff'}
+          {...switchColors(isDark, theme.brand.primary)}
         />
       ) : (
         <Ionicons name="chevron-forward" size={18} color={theme.surface.border} />
@@ -498,7 +499,7 @@ export default function SettingsScreen() {
       }
       Alert.alert('Success', 'Settings saved successfully.');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to save settings.');
+      alertError(error.message, 'save your settings');
     } finally {
       setIsSaving(false);
     }
@@ -618,7 +619,7 @@ export default function SettingsScreen() {
                       router.replace('/(auth)/login');
                       Alert.alert('Account Deleted', 'Your account and data have been permanently deleted.');
                     } catch (error: any) {
-                      Alert.alert('Error', error.message || 'Failed to delete account.');
+                      alertError(error.message, 'delete your account');
                     }
                   },
                 },
@@ -708,7 +709,7 @@ export default function SettingsScreen() {
         },
       ]);
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to export data.');
+      alertError(error.message, 'export your data');
     }
   };
 

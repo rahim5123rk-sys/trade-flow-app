@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, UI } from '../../constants/theme';
 import { supabase } from '../../src/config/supabase';
 import { useAppTheme } from '../../src/context/ThemeContext';
+import {alertError} from '../../src/utils/errorAlert';
 
 export default function ResetPasswordScreen() {
   const insets = useSafeAreaInsets();
@@ -70,7 +71,7 @@ export default function ResetPasswordScreen() {
         router.replace('/(auth)/login');
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to reset password.');
+      alertError(error.message, 'reset your password');
     } finally {
       setLoading(false);
     }

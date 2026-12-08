@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCustomerSnapshot,
   buildJobAddressPayload,
+  resolveBillingAddressFields,
   resolveSameAsBilling,
   resolveSiteAddressFields,
 } from '../components/customerAddress';
@@ -128,4 +130,88 @@ test('a missing job_address is same-as-billing with empty site fields', () => {
   const fields = resolveSiteAddressFields(null, {address_line_1: '12 Landlord House'});
   assert.equal(fields.sameAsBilling, true);
   assert.equal(fields.jobAddressLine1, '');
+});
+
+// ─── The landlord record must never take the site address ──────────
+// buildCustomerSnapshot captures the billing customer. It used to build its
+// address fields from the SITE address whenever one differed, which both
+// showed the wrong landlord on reload AND overwrote the customer's real
+// address in the customers table via buildCustomerInsert/updateCustomer.
+
+const fullForm = {
+  ...distinctSite,
+  customerName: 'Mr Landlord',
+  customerCompany: 'Landlord Properties Ltd',
+  region: 'Greater London',
+  phone: '020 7946 0000',
+  email: 'landlord@example.com',
+  siteContactName: 'Ms Tenant',
+  siteContactEmail: 'tenant@example.com',
+};
+
+test('snapshot keeps the LANDLORD address when the site address differs', () => {
+  const snap = buildCustomerSnapshot(fullForm);
+  // The bug: these four were the site address (5 Tenant Street, Manchester).
+  assert.equal(snap.address_line_1, '12 Landlord House');
+  assert.equal(snap.address_line_2, 'Suite 3');
+  assert.equal(snap.city, 'London');
+  assert.equal(snap.postal_code, 'EC1A 1BB');
+});
+
+test('the combined address string is the landlord address too', () => {
+  const snap = buildCustomerSnapshot(fullForm);
+  assert.match(snap.address, /12 Landlord House/);
+  assert.doesNotMatch(snap.address, /Tenant Street/);
+  assert.doesNotMatch(snap.address, /Manchester/);
+});
+
+test('site contact details still only populate for a distinct site', () => {
+  assert.equal(buildCustomerSnapshot(fullForm).site_contact_name, 'Ms Tenant');
+  assert.equal(
+    buildCustomerSnapshot({...fullForm, sameAsBilling: true}).site_contact_name,
+    '',
+  );
+});
+
+test('same-as-billing snapshots are unchanged by the fix', () => {
+  const snap = buildCustomerSnapshot({...fullForm, sameAsBilling: true});
+  assert.equal(snap.address_line_1, '12 Landlord House');
+  assert.equal(snap.postal_code, 'EC1A 1BB');
+});
+
+test('an already-corrupted document restores the landlord from billing_*', () => {
+  // What a pre-fix save produced: site address in address_line_1, the real
+  // landlord address preserved in billing_address_line_1.
+  const corrupted = {
+    address_line_1: '5 Tenant Street',
+    address_line_2: 'Flat B',
+    city: 'Manchester',
+    postal_code: 'M1 2AB',
+    billing_address_line_1: '12 Landlord House',
+    billing_address_line_2: 'Suite 3',
+    billing_city: 'London',
+    billing_postal_code: 'EC1A 1BB',
+  };
+  const billing = resolveBillingAddressFields(corrupted);
+  assert.equal(billing.addressLine1, '12 Landlord House');
+  assert.equal(billing.city, 'London');
+  assert.equal(billing.postCode, 'EC1A 1BB');
+});
+
+test('a legacy snapshot with no billing_* keys falls back to address_line_1', () => {
+  const legacy = {address_line_1: '9 Old Road', city: 'Leeds', postal_code: 'LS1 1AA'};
+  const billing = resolveBillingAddressFields(legacy);
+  assert.equal(billing.addressLine1, '9 Old Road');
+  assert.equal(billing.city, 'Leeds');
+});
+
+test('an empty billing_* value does not shadow a usable legacy value', () => {
+  const mixed = {address_line_1: '9 Old Road', billing_address_line_1: '   '};
+  assert.equal(resolveBillingAddressFields(mixed).addressLine1, '9 Old Road');
+});
+
+test('a missing snapshot yields empty strings rather than throwing', () => {
+  const billing = resolveBillingAddressFields(null);
+  assert.equal(billing.addressLine1, '');
+  assert.equal(billing.postCode, '');
 });

@@ -7,7 +7,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -174,7 +173,7 @@ export default function NotesScreen() {
       <Modal visible={modalVisible} animationType="slide" transparent>
         <KeyboardAvoidingView
           style={s.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={undefined}
         >
           <View style={[s.modalCard, isDark && {backgroundColor: theme.surface.card}, {paddingBottom: insets.bottom + 16}]}>
             <View style={s.modalHeader}>

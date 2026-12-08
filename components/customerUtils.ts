@@ -3,6 +3,7 @@
 // without circular dependencies.
 
 import { supabase } from '../src/config/supabase';
+import { buildCustomerSnapshot as buildSnapshot } from './customerAddress';
 
 export interface CustomerFormData {
   customerId: string | null;
@@ -48,50 +49,9 @@ export const EMPTY_CUSTOMER_FORM: CustomerFormData = {
   siteContactTitle: '',
 };
 
-export function buildCustomerSnapshot(form: CustomerFormData) {
-  const activeAddressLine1 = form.sameAsBilling
-    ? form.addressLine1
-    : form.jobAddressLine1 || form.addressLine1;
-  const activeAddressLine2 = form.sameAsBilling
-    ? form.addressLine2
-    : form.jobAddressLine2 || '';
-  const activeCity = form.sameAsBilling ? form.city : form.jobCity || form.city;
-  const activePostCode = form.sameAsBilling
-    ? form.postCode
-    : form.jobPostCode || form.postCode;
-
-  const combinedAddress = [
-    activeAddressLine1,
-    activeAddressLine2,
-    activeCity,
-    form.region,
-    activePostCode,
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-  return {
-    name: form.customerName.trim() || form.customerCompany.trim(),
-    company_name: form.customerCompany.trim(),
-    address_line_1: activeAddressLine1.trim(),
-    address_line_2: activeAddressLine2.trim(),
-    city: activeCity.trim(),
-    region: form.region.trim(),
-    postal_code: activePostCode.trim().toUpperCase(),
-    phone: form.phone.trim(),
-    email: form.email.trim(),
-    site_contact_name: form.sameAsBilling ? '' : form.siteContactName.trim(),
-    site_contact_email: form.sameAsBilling ? '' : form.siteContactEmail.trim(),
-    billing_address_line_1: form.addressLine1.trim(),
-    billing_address_line_2: form.addressLine2.trim(),
-    billing_city: form.city.trim(),
-    billing_postal_code: form.postCode.trim().toUpperCase(),
-    address: combinedAddress || 'No address provided',
-  };
-}
 
 export function buildCustomerInsert(form: CustomerFormData, companyId: string) {
-  const snapshot = buildCustomerSnapshot(form);
+  const snapshot = buildSnapshot(form);
   return {
     company_id: companyId,
     name: snapshot.name,
@@ -127,7 +87,13 @@ export function getJobAddress(form: CustomerFormData) {
 // Job-address persistence helpers live in the dependency-free customerAddress
 // module (so they stay unit-testable); re-exported here as part of the customer
 // API surface.
-export {buildJobAddressPayload, resolveSameAsBilling, resolveSiteAddressFields} from './customerAddress';
+export {
+  buildCustomerSnapshot,
+  buildJobAddressPayload,
+  resolveBillingAddressFields,
+  resolveSameAsBilling,
+  resolveSiteAddressFields,
+} from './customerAddress';
 
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};
@@ -158,7 +124,7 @@ export async function updateExistingCustomer(
   customerId: string,
   form: CustomerFormData,
 ) {
-  const snapshot = buildCustomerSnapshot(form);
+  const snapshot = buildSnapshot(form);
   const { error } = await supabase
     .from('customers')
     .update({

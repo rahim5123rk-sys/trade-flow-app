@@ -30,6 +30,27 @@ const STATUS_PRIORITY: Record<string, number> = {
   complained: 2,
 }
 
+/**
+ * How soon after delivery an "open" is treated as a machine, not a person.
+ *
+ * Apple Mail Privacy Protection routes mail through Apple's proxy, which
+ * PREFETCHES remote images — including the tracking pixel — as soon as the
+ * message is delivered, before anyone has looked at it. Resend reports that
+ * prefetch as a genuine email.opened, which is why almost every email showed
+ * "delivered" and then "opened" within the same second.
+ *
+ * An open arriving within this window is discarded, so the row stays at
+ * "delivered".
+ *
+ * Worth being clear about the consequence: because Apple's proxy has already
+ * cached the pixel, a later real open by that recipient never reaches us
+ * either. For Apple Mail recipients — most iPhone users — open tracking is
+ * simply not available. "Delivered" is then the honest end state: we know it
+ * arrived, and we cannot know whether it was read. That is strictly better
+ * than the previous behaviour, which asserted every email had been read.
+ */
+const MACHINE_OPEN_WINDOW_MS = 60_000
+
 Deno.serve(async (req) => {
   // Only accept POST
   if (req.method !== 'POST') {
@@ -60,10 +81,11 @@ Deno.serve(async (req) => {
     })
   }
 
-  // Find matching email events
+  // Find matching email events. updated_at is needed to tell an Apple proxy
+  // prefetch from a person actually opening the mail.
   const { data: events } = await supabaseAdmin
     .from('email_events')
-    .select('id, status')
+    .select('id, status, updated_at')
     .eq('resend_message_id', resendMessageId)
 
   if (!events || events.length === 0) {
@@ -79,8 +101,25 @@ Deno.serve(async (req) => {
   // Only upgrade status, never downgrade (e.g. don't go from 'opened' back to 'delivered')
   const newPriority = STATUS_PRIORITY[newStatus] || 0
   let updated = 0
+  let discardedMachineOpens = 0
 
   for (const event of events) {
+    // Discard an "open" that lands within a minute of delivery: that is
+    // Apple's proxy prefetching the tracking pixel, not a person reading it.
+    if (newStatus === 'opened' && event.status === 'delivered' && event.updated_at) {
+      const deliveredAtMs = Date.parse(event.updated_at as string)
+      const sinceDeliveryMs = Date.now() - deliveredAtMs
+      if (Number.isFinite(deliveredAtMs) && sinceDeliveryMs < MACHINE_OPEN_WINDOW_MS) {
+        console.log(
+          '[resend-webhook] Discarding machine open',
+          `${sinceDeliveryMs}ms after delivery (likely Apple Mail Privacy Protection prefetch)`,
+          'email_event:', event.id,
+        )
+        discardedMachineOpens++
+        continue
+      }
+    }
+
     const currentPriority = STATUS_PRIORITY[event.status] || 0
     if (newPriority > currentPriority) {
       await supabaseAdmin
@@ -92,7 +131,12 @@ Deno.serve(async (req) => {
   }
 
   return new Response(
-    JSON.stringify({ received: true, matched: events.length, updated }),
+    JSON.stringify({
+      received: true,
+      matched: events.length,
+      updated,
+      discardedMachineOpens,
+    }),
     { headers: { 'Content-Type': 'application/json' } },
   )
 })

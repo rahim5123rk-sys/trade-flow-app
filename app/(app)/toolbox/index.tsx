@@ -192,8 +192,8 @@ export default function ToolboxScreen() {
     <View style={[s.root, {paddingTop: insets.top}]}>
       <LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} />
 
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets
           style={s.scroll}
           contentContainerStyle={{paddingBottom: TAB_BAR_HEIGHT + 100}}
           showsVerticalScrollIndicator={false}

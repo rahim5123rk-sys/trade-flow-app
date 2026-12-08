@@ -16,6 +16,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Colors, UI} from '../../constants/theme';
 import {supabase} from '../../src/config/supabase';
 import {useAppTheme} from '../../src/context/ThemeContext';
+import {alertError} from '../../src/utils/errorAlert';
 
 export default function ForgotPasswordScreen() {
   const insets = useSafeAreaInsets();
@@ -42,7 +43,7 @@ export default function ForgotPasswordScreen() {
         router.back();
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to send reset email.');
+      alertError(error.message, 'send the reset email');
     } finally {
       setSending(false);
     }

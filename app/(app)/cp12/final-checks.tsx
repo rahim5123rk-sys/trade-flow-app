@@ -148,9 +148,9 @@ export default function FinalChecksScreen() {
 
       <KeyboardAvoidingView
         style={{flex: 1}}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={undefined}
       >
-        <ScrollView
+        <ScrollView automaticallyAdjustKeyboardInsets
           contentContainerStyle={[
             s.scroll,
             {paddingTop: insets.top + 8, paddingBottom: TAB_BAR_HEIGHT + 120},

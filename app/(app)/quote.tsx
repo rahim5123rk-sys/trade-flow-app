@@ -32,6 +32,7 @@ import {
   EMPTY_CUSTOMER_FORM,
   getJobAddress,
   prefillFromJob,
+  resolveBillingAddressFields,
   resolveSiteAddressFields,
 } from '../../components/CustomerSelector';
 import {upsertSiteAddress} from '../../components/forms';
@@ -55,6 +56,8 @@ import {getNextQuoteReference} from '../../src/services/formDocumentService';
 import {computeDocumentTotals} from '../../src/utils/documentTotals';
 import ConfettiBurst from '../../components/ConfettiBurst';
 import {DS, secondaryColors, tabular} from '../../constants/designSystem';
+import {alertError} from '../../src/utils/errorAlert';
+import {useKeyboardVisible} from '../../src/hooks/useKeyboardVisible';
 
 // ─── Design tokens ──────────────────────────────────────────────────
 const GLASS_BG =
@@ -77,6 +80,7 @@ export default function CreateQuoteScreen() {
   const {userProfile} = useAuth();
   const {isPro} = useSubscription();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
 
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -182,16 +186,21 @@ export default function CreateQuoteScreen() {
         // *editable* site fields: doing so meant unticking the toggle handed the
         // user the landlord's address pre-filled as the site address.
         const siteFields = resolveSiteAddressFields(jobAddr, snap);
+        // Prefers snap.billing_* over snap.address_line_1. Documents saved
+        // before the snapshot fix hold the SITE address in address_line_1 and
+        // the landlord's real address in billing_address_line_1, so reading
+        // the billing keys first repairs those rows as they are opened.
+        const billingFields = resolveBillingAddressFields(snap);
         if (snap) {
           setCustomerForm({
             customerId: existingDoc.customer_id || null,
             customerName: snap.name || '',
             customerCompany: snap.company_name || '',
-            addressLine1: snap.address_line_1 || '',
-            addressLine2: snap.address_line_2 || '',
-            city: snap.city || '',
+            addressLine1: billingFields.addressLine1,
+            addressLine2: billingFields.addressLine2,
+            city: billingFields.city,
             region: '',
-            postCode: snap.postal_code || '',
+            postCode: billingFields.postCode,
             phone: snap.phone || '',
             email: snap.email || '',
             ...siteFields,
@@ -357,7 +366,7 @@ export default function CreateQuoteScreen() {
       const url = await generateDocumentUrl(buildQuoteDocData(), userProfile.company_id);
       await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to open preview.');
+      alertError(e.message, 'open the preview');
     } finally {
       setViewingPdf(false);
     }
@@ -469,7 +478,7 @@ export default function CreateQuoteScreen() {
 
       return resultDocId;
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save quote.');
+      alertError(e.message, 'save this quote');
       return null;
     } finally {
       setSaving(false);
@@ -583,7 +592,7 @@ export default function CreateQuoteScreen() {
       const pdfUrl = await generateDocumentUrl(docData, userProfile.company_id);
       await WebBrowser.openBrowserAsync(pdfUrl);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to open PDF.');
+      alertError(e.message, 'open the PDF');
     } finally {
       setViewingPdf(false);
     }
@@ -597,7 +606,7 @@ export default function CreateQuoteScreen() {
       const docData = buildQuoteDocData(originalStatus || 'Draft');
       await generateDocument(docData, userProfile.company_id, 'share');
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to share PDF.');
+      alertError(e.message, 'share the PDF');
     } finally {
       setViewingPdf(false);
     }
@@ -957,7 +966,9 @@ export default function CreateQuoteScreen() {
           style={[
             st.stickyBar,
             {
-              paddingBottom: (insets.bottom || 12) + 4,
+              // The home-indicator inset is dead space while the keyboard
+              // covers it, and it pushed this bar up behind the keyboard.
+              paddingBottom: keyboardVisible ? 10 : (insets.bottom || 12) + 4,
               backgroundColor: isDark ? theme.surface.card : '#fff',
               borderTopColor: isDark ? theme.surface.border : UI.surface.divider,
             },

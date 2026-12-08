@@ -15,6 +15,97 @@ export interface JobAddressFormFields {
   jobPostCode: string;
 }
 
+/** The customer fields buildCustomerSnapshot reads. Structural so this module
+ *  stays free of the supabase import that makes customerUtils untestable. */
+export interface CustomerSnapshotFormFields extends JobAddressFormFields {
+  customerName: string;
+  customerCompany: string;
+  region: string;
+  phone: string;
+  email: string;
+  siteContactName: string;
+  siteContactEmail: string;
+}
+
+/**
+ * The customer record captured onto a document: the LANDLORD, i.e. whoever is
+ * billed. The property being worked on is a separate thing and lives in
+ * `documents.job_address` via buildJobAddressPayload.
+ *
+ * This used to set address_line_1/city/postal_code from the *site* address
+ * whenever one differed from billing:
+ *
+ *     const activeAddressLine1 = form.sameAsBilling
+ *       ? form.addressLine1
+ *       : form.jobAddressLine1 || form.addressLine1;
+ *
+ * Two things went wrong as a result. The load path reads `address_line_1` back
+ * into the billing field, so reopening the document showed the site address as
+ * the landlord's — the reported "site address overwrites the landlord's". Worse,
+ * buildCustomerInsert feeds this same snapshot into the `customers` table, so
+ * saving one invoice with a distinct site address overwrote that customer's
+ * real address everywhere in the app.
+ *
+ * The address fields are now always the billing address. Nothing is lost: the
+ * site address is still stored on the document in job_address, and the
+ * site_contact fields still only populate when a distinct site exists.
+ */
+export function buildCustomerSnapshot(form: CustomerSnapshotFormFields) {
+  const combinedAddress = [
+    form.addressLine1,
+    form.addressLine2,
+    form.city,
+    form.region,
+    form.postCode,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return {
+    name: form.customerName.trim() || form.customerCompany.trim(),
+    company_name: form.customerCompany.trim(),
+    address_line_1: form.addressLine1.trim(),
+    address_line_2: form.addressLine2.trim(),
+    city: form.city.trim(),
+    region: form.region.trim(),
+    postal_code: form.postCode.trim().toUpperCase(),
+    phone: form.phone.trim(),
+    email: form.email.trim(),
+    site_contact_name: form.sameAsBilling ? '' : form.siteContactName.trim(),
+    site_contact_email: form.sameAsBilling ? '' : form.siteContactEmail.trim(),
+    // Kept for the documents already written with a polluted address_line_1 —
+    // resolveBillingAddressFields prefers these when restoring a form.
+    billing_address_line_1: form.addressLine1.trim(),
+    billing_address_line_2: form.addressLine2.trim(),
+    billing_city: form.city.trim(),
+    billing_postal_code: form.postCode.trim().toUpperCase(),
+    address: combinedAddress || 'No address provided',
+  };
+}
+
+/**
+ * The billing fields to restore from a saved `customer_snapshot`.
+ *
+ * Prefers the `billing_*` keys. Documents written before the fix above have
+ * the *site* address in `address_line_1` but the landlord's real address in
+ * `billing_address_line_1`, so reading the billing keys first repairs those
+ * rows on open rather than showing the wrong address again.
+ */
+export function resolveBillingAddressFields(snapshot: any) {
+  const snap = snapshot || {};
+  const pick = (billing: unknown, legacy: unknown) => {
+    const b = typeof billing === 'string' ? billing.trim() : '';
+    if (b) return b;
+    return typeof legacy === 'string' ? legacy : '';
+  };
+  return {
+    addressLine1: pick(snap.billing_address_line_1, snap.address_line_1) || '',
+    addressLine2: pick(snap.billing_address_line_2, snap.address_line_2) || '',
+    city: pick(snap.billing_city, snap.city) || '',
+    postCode: pick(snap.billing_postal_code, snap.postal_code) || '',
+  };
+}
+
 /** The address that should appear on the document (site address, or billing when "same as billing"). */
 export function resolveActiveJobAddress(form: JobAddressFormFields) {
   if (form.sameAsBilling) {

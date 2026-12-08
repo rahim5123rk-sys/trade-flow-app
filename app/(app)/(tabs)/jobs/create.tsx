@@ -35,6 +35,7 @@ import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {scheduleJobReminders} from '../../../../src/services/notifications';
 import {formatDateWithRelativeHint} from '../../../../src/utils/dates';
 import {resolveAssignedWorkerIds} from '../../../../src/utils/jobAssignments';
+import {alertError} from '../../../../src/utils/errorAlert';
 
 const DURATIONS = ['30 mins', '1 hour', '2 hours', '3 hours', '4 hours', 'Full day', 'Multi-day'];
 
@@ -235,7 +236,7 @@ export default function CreateJobScreen() {
         router.replace('/(app)/jobs' as any);
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to create job.');
+      alertError(error.message, 'create this job');
     } finally {
       setLoading(false);
     }

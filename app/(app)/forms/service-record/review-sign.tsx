@@ -42,6 +42,7 @@ import {
   generateServiceRecordPdfUrl,
   ServiceRecordPdfData,
 } from '../../../../src/services/serviceRecordPdfGenerator';
+import {alertError} from '../../../../src/utils/errorAlert';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -281,7 +282,7 @@ export default function ServiceRecordReviewSign() {
       const url = await generateServiceRecordPdfUrl(lockedPayload, userProfile.company_id);
       await WebBrowser.openBrowserAsync(url);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to generate preview.');
+      alertError(e.message, 'generate the preview');
     } finally {
       setProcessingAction(null);
     }
@@ -385,7 +386,7 @@ export default function ServiceRecordReviewSign() {
         [{text: 'Done', onPress: () => {resetServiceRecord(); router.replace(`/(app)/documents/${documentId}` as any);}}],
       );
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to generate service record.');
+      alertError(err?.message, 'generate this service record');
     } finally {
       setProcessingAction(null);
     }
@@ -395,8 +396,8 @@ export default function ServiceRecordReviewSign() {
     <View style={[s.root, {paddingTop: insets.top}]}>
       <LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} />
 
-      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
+      <KeyboardAvoidingView style={{flex: 1}} behavior={undefined}>
+        <ScrollView automaticallyAdjustKeyboardInsets
           style={s.scroll}
           contentContainerStyle={{paddingBottom: TAB_BAR_HEIGHT + 100}}
           showsVerticalScrollIndicator={false}

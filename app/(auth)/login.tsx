@@ -18,6 +18,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Colors, UI} from '../../constants/theme';
 import {supabase} from '../../src/config/supabase';
 import {useAppTheme} from '../../src/context/ThemeContext';
+import {alertError} from '../../src/utils/errorAlert';
 
 const PENDING_REGISTRATION_KEY = 'gaspilot_pending_registration';
 const LEGACY_PENDING_REGISTRATION_KEY = 'pilotlight_pending_registration';
@@ -64,7 +65,7 @@ export default function LoginScreen() {
         router.replace('/(app)/dashboard' as any);
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message);
+      alertError(error, 'sign you in');
     } finally {
       setLoading(false);
     }

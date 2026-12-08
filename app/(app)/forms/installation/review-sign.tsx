@@ -18,6 +18,7 @@ import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {sanitizeRecipients} from '../../../../src/services/email';
 import {buildCustomerAddress, buildCustomerSnapshot, completeFormAction, getNextCertReference, previewFormDocument} from '../../../../src/services/formDocumentService';
 import {formatGBDate, parseGBDate} from '../../../../src/utils/dates';
+import {alertError} from '../../../../src/utils/errorAlert';
 
 const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 68;
 const STEPS = ['Details', 'Installation', 'Review'];
@@ -51,7 +52,7 @@ export default function InstallationReviewSignScreen() {
     try {
       await previewFormDocument({config: {kind: 'installation_cert', documentType: 'installation_cert', label: 'Installation Certificate'}, companyId: userProfile.company_id, userId: userProfile.id, certRef, pdfData});
     } catch (error: any) {
-      Alert.alert('Error', error?.message || 'Failed to generate preview.');
+      alertError(error?.message, 'generate the preview');
     } finally {setProcessingAction(null);}
   };
 
@@ -67,7 +68,7 @@ export default function InstallationReviewSignScreen() {
     } catch (error: any) {Alert.alert('Error', error?.message || 'Failed to save installation certificate.');} finally {setProcessingAction(null);}
   };
 
-  return <View style={styles.root}><LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} /><KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}><FormHeader title={editingDocumentId ? 'Edit Installation Certificate' : 'Review & Sign'} subtitle={editingDocumentId ? 'Update the saved certificate' : 'Step 3 of 3'} /><FormStepIndicator steps={STEPS} current={3} />
+  return <View style={styles.root}><LinearGradient colors={theme.gradients.appBackground} style={StyleSheet.absoluteFill} /><KeyboardAvoidingView style={{flex: 1}} behavior={undefined}><ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: TAB_BAR_HEIGHT + 140}} showsVerticalScrollIndicator={false}><FormHeader title={editingDocumentId ? 'Edit Installation Certificate' : 'Review & Sign'} subtitle={editingDocumentId ? 'Update the saved certificate' : 'Step 3 of 3'} /><FormStepIndicator steps={STEPS} current={3} />
     <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}><Text style={[styles.cardTitle, {color: theme.text.title}]}>Summary</Text><View style={styles.summaryRow}><Ionicons name="person-outline" size={16} color="#0284C7" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{customerForm.customerName || 'Customer'}</Text></View><View style={styles.summaryRow}><Ionicons name="home-outline" size={16} color="#0284C7" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{propertyAddress || 'No property address'}</Text></View><View style={styles.summaryRow}><Ionicons name="construct-outline" size={16} color="#0284C7" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{appliance ? `${appliance.installationType} • ${appliance.make} ${appliance.model}` : 'No appliance saved'}</Text></View><View style={styles.summaryRow}><Ionicons name="bookmark-outline" size={16} color="#0284C7" /><Text style={[styles.summaryText, {color: theme.text.body}]}>{certRef || 'Reference will be generated'}</Text></View></View>
     <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}><Text style={[styles.cardTitle, {color: theme.text.title}]}>Dates</Text><TouchableOpacity style={[styles.dateButton, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]} onPress={() => setShowDatePicker(true)}><Ionicons name="calendar-outline" size={18} color="#0284C7" /><Text style={[styles.dateText, {color: theme.text.title}]}>{installationDate}</Text></TouchableOpacity>{showDatePicker ? <DateTimePicker value={parseGBDate(installationDate)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(_e: DateTimePickerEvent, date?: Date) => {setShowDatePicker(Platform.OS === 'ios'); if (date) setInstallationDate(formatGBDate(date));}} /> : null}
       <TouchableOpacity style={[styles.dateButton, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border}]} onPress={() => setShowNextDatePicker(true)}><Ionicons name="alarm-outline" size={18} color="#0284C7" /><Text style={[styles.dateText, {color: theme.text.title}]}>{nextServiceDate || 'Set next service date'}</Text></TouchableOpacity>{showNextDatePicker ? <DateTimePicker value={parseGBDate(nextServiceDate || installationDate)} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} onChange={(_e: DateTimePickerEvent, date?: Date) => {setShowNextDatePicker(Platform.OS === 'ios'); if (date) setNextServiceDate(formatGBDate(date));}} /> : null}</View>

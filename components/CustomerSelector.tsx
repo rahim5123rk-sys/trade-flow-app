@@ -28,6 +28,7 @@ import {useAuth} from '../src/context/AuthContext';
 import {useAppTheme} from '../src/context/ThemeContext';
 import {Customer} from '../src/types';
 import {SiteAddressData, SiteAddressSelector} from './forms/SiteAddressSelector';
+import {buildCustomerSnapshot as buildSnapshot} from './customerAddress';
 
 // ─── Design tokens ──────────────────────────────────────────────────
 
@@ -409,8 +410,7 @@ export function CustomerSelector({
           <Switch
             value={isQuick}
             onValueChange={handleToggleQuick}
-            trackColor={{false: isDark ? theme.surface.border : UI.surface.divider, true: isDark ? theme.brand.primary : UI.brand.accent}}
-            thumbColor={isQuick ? (isDark ? theme.text.inverse : UI.brand.primary) : '#f4f4f5'}
+            {...switchColors(isDark, isDark ? theme.brand.primary : UI.brand.accent)}
           />
         </Animated.View>
       )}
@@ -817,8 +817,7 @@ export function CustomerSelector({
             <Switch
               value={value.sameAsBilling}
               onValueChange={(val) => update('sameAsBilling', val)}
-              trackColor={{false: UI.surface.divider, true: UI.brand.accent}}
-              thumbColor={value.sameAsBilling ? UI.brand.primary : '#f4f4f5'}
+              {...switchColors(isDark, isDark ? theme.brand.primary : UI.brand.accent)}
             />
           </View>
           <View>
@@ -975,53 +974,12 @@ export function CustomerSelector({
 
 // ─── Exported helpers (unchanged logic) ─────────────────────────────
 
-export function buildCustomerSnapshot(form: CustomerFormData) {
-  const activeAddressLine1 = form.sameAsBilling
-    ? form.addressLine1
-    : form.jobAddressLine1 || form.addressLine1;
-  const activeAddressLine2 = form.sameAsBilling
-    ? form.addressLine2
-    : form.jobAddressLine2 || '';
-  const activeCity = form.sameAsBilling ? form.city : form.jobCity || form.city;
-  const activePostCode = form.sameAsBilling
-    ? form.postCode
-    : form.jobPostCode || form.postCode;
-
-  const combinedAddress = [
-    activeAddressLine1,
-    activeAddressLine2,
-    activeCity,
-    form.region,
-    activePostCode,
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-  return {
-    name: form.customerName.trim() || form.customerCompany.trim(),
-    company_name: form.customerCompany.trim(),
-    address_line_1: activeAddressLine1.trim(),
-    address_line_2: activeAddressLine2.trim(),
-    city: activeCity.trim(),
-    region: form.region.trim(),
-    postal_code: activePostCode.trim().toUpperCase(),
-    phone: form.phone.trim(),
-    email: form.email.trim(),
-    site_contact_name: form.sameAsBilling ? '' : form.siteContactName.trim(),
-    site_contact_email: form.sameAsBilling ? '' : form.siteContactEmail.trim(),
-    billing_address_line_1: form.addressLine1.trim(),
-    billing_address_line_2: form.addressLine2.trim(),
-    billing_city: form.city.trim(),
-    billing_postal_code: form.postCode.trim().toUpperCase(),
-    address: combinedAddress || 'No address provided',
-  };
-}
 
 export function buildCustomerInsert(
   form: CustomerFormData,
   companyId: string,
 ) {
-  const snapshot = buildCustomerSnapshot(form);
+  const snapshot = buildSnapshot(form);
   return {
     company_id: companyId,
     name: snapshot.name,
@@ -1057,7 +1015,14 @@ export function getJobAddress(form: CustomerFormData) {
 // Job-address persistence helpers live in customerUtils to keep a single source
 // of truth; re-exported here so invoice/quote screens import them alongside the
 // rest of the customer-form API.
-export {buildJobAddressPayload, resolveSameAsBilling, resolveSiteAddressFields} from './customerUtils';
+export {
+  buildCustomerSnapshot,
+  buildJobAddressPayload,
+  resolveBillingAddressFields,
+  resolveSameAsBilling,
+  resolveSiteAddressFields,
+} from './customerUtils';
+import {switchColors} from '../src/utils/switchColors';
 
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};
@@ -1088,7 +1053,7 @@ export async function updateExistingCustomer(
   customerId: string,
   form: CustomerFormData,
 ) {
-  const snapshot = buildCustomerSnapshot(form);
+  const snapshot = buildSnapshot(form);
   const {error} = await supabase
     .from('customers')
     .update({

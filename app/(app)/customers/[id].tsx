@@ -27,6 +27,7 @@ import {Colors, UI} from '../../../constants/theme';
 import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
+import {alertError} from '../../../src/utils/errorAlert';
 
 export default function CustomerDetailScreen() {
   const {id} = useLocalSearchParams<{id: string}>();
@@ -170,7 +171,7 @@ export default function CustomerDetailScreen() {
             await supabase.from('customers').delete().eq('id', id);
             router.back();
           } catch (error: any) {
-            Alert.alert('Error', error.message || 'Failed to delete customer.');
+            alertError(error.message, 'delete this customer');
           }
         }
       }

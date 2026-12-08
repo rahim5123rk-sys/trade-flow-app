@@ -21,6 +21,7 @@ import {Colors, UI} from '../../../constants/theme';
 import {supabase} from '../../../src/config/supabase';
 import {useAuth} from '../../../src/context/AuthContext';
 import {useAppTheme} from '../../../src/context/ThemeContext';
+import {alertError} from '../../../src/utils/errorAlert';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -294,7 +295,7 @@ export default function UserDetailsScreen() {
       Alert.alert('Saved', 'User details updated.');
       router.back();
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to save user details.');
+      alertError(error.message, 'save your details');
     } finally {
       setIsSaving(false);
     }
