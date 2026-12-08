@@ -63,7 +63,10 @@ export const TPI_CHAR_SERIAL_NUMBER = '00002a25-0000-1000-8000-00805f9b34fb';
 export const TPI_CHAR_FIRMWARE_REV = '00002a26-0000-1000-8000-00805f9b34fb'; // "VerF 3.04"
 
 /** Battery characteristic (standard BLE SIG) */
-export const TPI_CHAR_BATTERY_LEVEL = '00002a19-0000-1000-8000-00805f9634fb';
+// The Bluetooth SIG base UUID ends 00805f9b34fb. This had 00805f9634fb, so
+// every battery read failed and the level stayed null — which is why the
+// analyser's battery percentage never appeared anywhere in the UI.
+export const TPI_CHAR_BATTERY_LEVEL = '00002a19-0000-1000-8000-00805f9b34fb';
 
 /** Config service characteristics */
 export const TPI_CHAR_DEVICE_CLOCK = '6cc841a7-1423-4fd6-a50e-9cf4e803f395'; // "HH:MM:SS YYYY/MM/DD" (R, W)

@@ -38,6 +38,7 @@ import {
     type TpiGasAnalyserReading,
     type TpiModel
 } from '../types/tpiDevice';
+import {parseBatteryLevel} from '../utils/bleParsing';
 
 // ─── Types for discovery mode ───────────────────────────────────
 
@@ -332,6 +333,31 @@ export function subscribeToReadings(
   return subscriptions;
 }
 
+
+
+/**
+ * Read the analyser's battery percentage.
+ *
+ * Goes to the manager directly rather than through readCharacteristic, which
+ * returns a *display* string: it trims, and turns non-printable bytes into a
+ * hex dump. Battery needs the raw byte.
+ */
+export async function readBatteryLevel(deviceId: string): Promise<number | null> {
+  const manager = getManager();
+  try {
+    const char = await manager.readCharacteristicForDevice(
+      deviceId,
+      TPI_BATTERY_SERVICE_UUID,
+      TPI_CHAR_BATTERY_LEVEL,
+    );
+    if (!char?.value) return null;
+    return parseBatteryLevel(atob(char.value));
+  } catch (err) {
+    console.warn('[TPI BLE] Battery read error:', err);
+    return null;
+  }
+}
+
 // ─── Data Parsing ───────────────────────────────────────────────
 
 /**
@@ -404,12 +430,7 @@ export async function readDeviceMetadata(deviceId: string): Promise<TpiDeviceMet
     meta.serialNumber = await readCharacteristic(deviceId, TPI_DEVICE_INFO_SERVICE_UUID, TPI_CHAR_SERIAL_NUMBER);
     meta.firmwareRevision = await readCharacteristic(deviceId, TPI_DEVICE_INFO_SERVICE_UUID, TPI_CHAR_FIRMWARE_REV);
 
-    const batteryStr = await readCharacteristic(deviceId, TPI_BATTERY_SERVICE_UUID, TPI_CHAR_BATTERY_LEVEL);
-    if (batteryStr) {
-      // Battery level may be a single byte (0-100) or ASCII
-      const batteryNum = parseInt(batteryStr, 10);
-      if (isFinite(batteryNum)) meta.batteryLevel = batteryNum;
-    }
+    meta.batteryLevel = await readBatteryLevel(deviceId);
 
     meta.lastCalDate = await readCharacteristic(deviceId, TPI_FGA_SERVICE_UUID, TPI_CHAR_LAST_CAL_DATE);
     meta.calDueDate = await readCharacteristic(deviceId, TPI_FGA_SERVICE_UUID, TPI_CHAR_CAL_DUE_DATE);

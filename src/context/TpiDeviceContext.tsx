@@ -47,7 +47,7 @@ import type {
   TpiDeviceMetadata,
   TpiGasAnalyserReading,
 } from '../types/tpiDevice';
-import {calculateCO2FromO2, calculateCOCO2Ratio, tpiReadingsToFGA} from '../utils/combustion';
+import {calculateCO2FromO2, calculateCOCO2Ratio, isInitialisingReading, tpiReadingsToFGA} from '../utils/combustion';
 
 // ─── Context Type ───────────────────────────────────────────────
 
@@ -112,6 +112,9 @@ interface TpiDeviceContextValue {
 
   /** Clear the latest reading */
   clearReading: () => void;
+
+  /** True while the analyser is connected but still warming up. */
+  isInitialising: boolean;
 }
 
 const TpiDeviceContext = createContext<TpiDeviceContextValue | null>(null);
@@ -181,8 +184,25 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
 
   // ─── Computed: latest complete reading ──────────────────────────
 
+  /**
+   * True while the analyser is reporting but not yet measuring. The UI shows
+   * "Initialising" instead of numbers, because a frame of zeroes renders as
+   * CO2 = 11.7% — CO2max for natural gas, the theoretical ceiling, not a
+   * reading.
+   */
+  const isInitialising = useMemo(
+    () => connectionStatus === 'connected' && isInitialisingReading(rawReading),
+    [connectionStatus, rawReading],
+  );
+
   const latestReading: TpiCompleteReading | null = useMemo(() => {
     if (!rawReading) return null;
+
+    // Derived values are withheld during warm-up rather than shown as the
+    // theoretical maximum.
+    if (isInitialisingReading(rawReading)) {
+      return {...rawReading, co2: null, ratio: null};
+    }
 
     const co2 = calculateCO2FromO2(rawReading.o2, fuelType);
     const ratio = calculateCOCO2Ratio(rawReading.co, co2);
@@ -198,6 +218,9 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
 
   const fgaValues = useMemo(() => {
     if (!latestReading) return {co: '', co2: '', ratio: ''};
+    // Blank while initialising. These values populate gas safety certificate
+    // fields, so a startup 11.7% must never be importable onto a document.
+    if (isInitialisingReading(latestReading)) return {co: '', co2: '', ratio: ''};
     return tpiReadingsToFGA(latestReading.o2, latestReading.co, fuelType);
   }, [latestReading, fuelType]);
 
@@ -471,6 +494,7 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       monitorChar,
       stopMonitorChar,
       clearReading,
+      isInitialising,
     }),
     [
       connectionStatus,
@@ -493,6 +517,7 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       monitorChar,
       stopMonitorChar,
       clearReading,
+      isInitialising,
     ],
   );
 

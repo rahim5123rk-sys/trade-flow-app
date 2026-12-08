@@ -9,6 +9,7 @@
 import {Ionicons, MaterialCommunityIcons} from '@expo/vector-icons';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
+  ActivityIndicator,
   Modal,
   ScrollView,
   StyleSheet,
@@ -53,6 +54,7 @@ export function TpiAnalyserScreen({
   const {
     connectedDevice,
     latestReading,
+    isInitialising,
     deviceMetadata,
     fuelType,
     setFuelType,
@@ -457,11 +459,30 @@ export function TpiAnalyserScreen({
               <Text style={[styles.sectionLabel, {color: textMuted}]}>
                 LIVE READINGS
               </Text>
-              <View style={[styles.statusPill, {backgroundColor: greenBg, borderColor: greenBorder}]}>
-                <View style={[styles.statusPillDot, {backgroundColor: green}]} />
-                <Text style={[styles.statusPillText, {color: green}]}>LIVE</Text>
-              </View>
+              {/* The analyser publishes a frame of zeroes before its sensors
+                  are live, and CO2 is derived as CO2max x (1 - O2/20.9) — so
+                  an O2 of 0 rendered as 11.7%, the theoretical maximum for
+                  natural gas, looking exactly like a real reading. Values are
+                  withheld during warm-up and the pill says so. */}
+              {isInitialising ? (
+                <View style={[styles.statusPill, {backgroundColor: amberBg, borderColor: amberBorder}]}>
+                  <ActivityIndicator size="small" color={amber} />
+                  <Text style={[styles.statusPillText, {color: amber}]}>INITIALISING</Text>
+                </View>
+              ) : (
+                <View style={[styles.statusPill, {backgroundColor: greenBg, borderColor: greenBorder}]}>
+                  <View style={[styles.statusPillDot, {backgroundColor: green}]} />
+                  <Text style={[styles.statusPillText, {color: green}]}>LIVE</Text>
+                </View>
+              )}
             </View>
+
+            {isInitialising && (
+              <Text style={[styles.initHint, {color: textMuted}]}>
+                Warming up — readings appear once the sensors settle. Leave the
+                probe in fresh air until then.
+              </Text>
+            )}
 
             <ReadingRow
               label="Carbon Monoxide (CO)"
@@ -733,6 +754,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  initHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    paddingHorizontal: 2,
+    paddingBottom: 10,
   },
   readingLabelWrap: {
     flexDirection: 'row',

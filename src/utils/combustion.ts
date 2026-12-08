@@ -69,6 +69,41 @@ const SIEGERT_K: Record<string, number> = {
 // ─── Exported Functions ─────────────────────────────────────────
 
 /**
+ * Whether a frame of analyser readings is startup noise rather than a
+ * measurement.
+ *
+ * CO2 is derived as `CO2max × (1 − O2/20.9)`, so an O2 of 0 yields CO2max
+ * exactly — 11.7% on natural gas. That is what the analyser showed while it
+ * was still initialising, because it publishes 0 before its sensors are live.
+ * 11.7% is not a plausible real measurement; it is the theoretical ceiling at
+ * perfect stoichiometry, which no appliance achieves.
+ *
+ * Judged on the whole frame rather than O2 alone. A genuinely low O2 reading
+ * does occur in a flue, so O2 near zero only means "not started" when nothing
+ * else is reporting either — no CO, no flue temperature. A live analyser
+ * sitting in ambient air reads about 20.9% O2, so a real frame always has
+ * something in it.
+ */
+export function isInitialisingReading(reading: {
+  o2?: number | null;
+  co?: number | null;
+  flueTemp?: number | null;
+  ambientTemp?: number | null;
+} | null | undefined): boolean {
+  if (!reading) return true;
+
+  const blank = (v: number | null | undefined) =>
+    v == null || !isFinite(v) || Math.abs(v) < 0.001;
+
+  // Nothing at all yet.
+  if (reading.o2 == null || !isFinite(reading.o2)) return true;
+
+  // An all-zero frame is the analyser reporting before it has anything to say.
+  return blank(reading.o2) && blank(reading.co) && blank(reading.flueTemp)
+    && blank(reading.ambientTemp);
+}
+
+/**
  * Calculate CO2 percentage from an O2 reading.
  *
  * Formula: CO2% = CO2max × (1 − O2% / 20.9)
