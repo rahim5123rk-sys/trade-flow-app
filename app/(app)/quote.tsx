@@ -32,7 +32,7 @@ import {
   EMPTY_CUSTOMER_FORM,
   getJobAddress,
   prefillFromJob,
-  resolveSameAsBilling,
+  resolveSiteAddressFields,
 } from '../../components/CustomerSelector';
 import {upsertSiteAddress} from '../../components/forms';
 import {GlassIconButton} from '../../components/GlassIconButton';
@@ -52,6 +52,7 @@ import {
 } from '../../src/services/DocumentGenerator';
 import {createQuoteResponseToken, sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/email';
 import {getNextQuoteReference} from '../../src/services/formDocumentService';
+import {computeDocumentTotals} from '../../src/utils/documentTotals';
 import ConfettiBurst from '../../components/ConfettiBurst';
 import {DS, secondaryColors, tabular} from '../../constants/designSystem';
 
@@ -62,6 +63,11 @@ const GLASS_BORDER = 'rgba(255,255,255,0.80)';
 
 const fmtCurrency = (n: number) =>
   `£${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
+// Human date format used by both expiry_date and issue_date ("1 August 2026").
+function formatIssueDate(d: Date): string {
+  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
+}
 
 export default function CreateQuoteScreen() {
   const {theme, isDark} = useAppTheme();
@@ -86,6 +92,10 @@ export default function CreateQuoteScreen() {
   // ─── Quote Meta ───────────────────────────────────────────────
   const [quoteNumber, setQuoteNumber] = useState('QTE-0001');
   const [quoteRef, setQuoteRef] = useState('');
+  // The date the quote was issued. Held in state and persisted, because it used
+  // to be generated fresh at PDF-render time — so re-saving or even just
+  // re-previewing an old quote stamped today's date onto it.
+  const [issueDate, setIssueDate] = useState(formatIssueDate(new Date()));
   const [expiryDate, setExpiryDate] = useState('');
   const [items, setItems] = useState<LineItem[]>([
     {description: '', quantity: 1, unitPrice: 0, vatPercent: 0},
@@ -153,6 +163,12 @@ export default function CreateQuoteScreen() {
           if (ref) setQuoteRef(ref);
         }
         setExpiryDate(existingDoc.expiry_date || '');
+        // Rows written before issue_date existed fall back to when the quote
+        // was actually created — never to today, which is what re-dated them.
+        setIssueDate(
+          existingDoc.issue_date
+            || (existingDoc.created_at ? formatIssueDate(new Date(existingDoc.created_at)) : ''),
+        );
         setItems(existingDoc.items?.length ? existingDoc.items : [{description: '', quantity: 1, unitPrice: 0, vatPercent: 0}]);
         setDiscountPercent(String(existingDoc.discount_percent || 0));
         setNotes(existingDoc.notes || '');
@@ -160,6 +176,12 @@ export default function CreateQuoteScreen() {
 
         const snap = existingDoc.customer_snapshot;
         const jobAddr = existingDoc.job_address;
+        // buildJobAddressPayload deliberately mirrors the billing address into
+        // job_address when "same as billing" is ticked, so PDF consumers always
+        // have a property address. That mirror must not be loaded back into the
+        // *editable* site fields: doing so meant unticking the toggle handed the
+        // user the landlord's address pre-filled as the site address.
+        const siteFields = resolveSiteAddressFields(jobAddr, snap);
         if (snap) {
           setCustomerForm({
             customerId: existingDoc.customer_id || null,
@@ -172,11 +194,7 @@ export default function CreateQuoteScreen() {
             postCode: snap.postal_code || '',
             phone: snap.phone || '',
             email: snap.email || '',
-            sameAsBilling: resolveSameAsBilling(jobAddr, snap),
-            jobAddressLine1: jobAddr?.address_line_1 || '',
-            jobAddressLine2: jobAddr?.address_line_2 || '',
-            jobCity: jobAddr?.city || '',
-            jobPostCode: jobAddr?.postcode || '',
+            ...siteFields,
             siteContactName: '',
             siteContactEmail: '',
             siteContactPhone: '',
@@ -268,13 +286,12 @@ export default function CreateQuoteScreen() {
     setItems(updated);
   };
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.quantity * item.unitPrice,
-    0,
-  );
-  const discount =
-    (subtotal * (parseFloat(discountPercent) || 0)) / 100;
-  const total = subtotal - discount;
+  // Money comes from the shared calculator, which is also what builds the PDF.
+  // This screen used to do `subtotal - discount` and leave VAT out, then save
+  // that as `documents.total` — so the stored figure and the quote the
+  // customer received were different numbers.
+  const {subtotal, discountAmount: discount, vat, grandTotal: total} =
+    computeDocumentTotals({items, discountPercent});
 
   // ─── Validate ─────────────────────────────────────────────────
   const validate = (): boolean => {
@@ -309,8 +326,8 @@ export default function CreateQuoteScreen() {
       type: 'quote',
       number: parseInt(quoteNumber.replace(/\D/g, '')) || 1,
       reference: quoteNumber || undefined,
-      date: today,
-      expiryDate: expiryDate || today,
+      date: issueDate || today,
+      expiryDate: expiryDate || issueDate || today,
       status: statusOverride ?? (editingDocId ? (originalStatus || 'Sent') : 'Sent'),
       customerName: customerForm.customerName,
       customerCompany: customerForm.customerCompany || undefined,
@@ -389,6 +406,7 @@ export default function CreateQuoteScreen() {
         number: parseInt(finalQuoteRef.replace(/\D/g, '')) || 1,
         reference: finalQuoteRef,
         expiry_date: expiryDate || null,
+        issue_date: issueDate || null,
         status: editingDocId ? (originalStatus || status) : status,
         customer_id: finalCustomerId,
         customer_snapshot: snapshot,
@@ -670,6 +688,18 @@ export default function CreateQuoteScreen() {
                 />
               </View>
             </View>
+            <View style={st.row}>
+              <View style={{flex: 1}}>
+                <Text style={st.label}>Issue Date</Text>
+                <TextInput
+                  style={st.input}
+                  value={issueDate}
+                  onChangeText={setIssueDate}
+                  placeholder="1 August 2026"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+            </View>
             {quoteRef ? (
               <View style={st.refRow}>
                 <Ionicons name="link" size={14} color={UI.brand.primary} />
@@ -851,6 +881,12 @@ export default function CreateQuoteScreen() {
                   <Text style={[st.totalValue, {color: UI.brand.danger}]}>
                     -{fmtCurrency(discount)}
                   </Text>
+                </View>
+              )}
+              {vat > 0 && (
+                <View style={st.totalRow}>
+                  <Text style={st.totalLabel}>VAT</Text>
+                  <Text style={st.totalValue}>{fmtCurrency(vat)}</Text>
                 </View>
               )}
               <View style={st.totalDivider} />

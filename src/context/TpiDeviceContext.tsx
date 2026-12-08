@@ -39,6 +39,7 @@ import {
   type DiscoveredService,
 } from '../services/tpiBluetooth';
 import type {FuelType} from '../types/gasForms';
+import {withRaceTimeout} from '../utils/withTimeout';
 import type {
   BleConnectionStatus,
   BleDeviceInfo,
@@ -135,6 +136,44 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
   const disconnectSubRef = useRef<Subscription | null>(null);
   const scanCleanupRef = useRef<(() => void) | null>(null);
 
+  // ─── Session safety ───────────────────────────────────────────
+  //
+  // The analyser used to freeze the whole app: importing a Low fire reading
+  // closed the modal and fired disconnect() without awaiting it, so tapping
+  // "Connect TPI" for High fire issued a connect while the previous disconnect
+  // was still in flight. react-native-ble-plx returned a promise that never
+  // settled, connectionStatus stuck on 'connecting', and the only way out was
+  // to kill the app.
+  //
+  // Three things keep that from happening:
+  //  1. every BLE call is raced against a timeout, so a wedged call becomes a
+  //     recoverable error instead of a permanent hang;
+  //  2. session transitions are serialised through one promise chain, so a
+  //     connect can never overlap a disconnect;
+  //  3. the live device id is tracked here rather than in React state, so
+  //     teardown still works after a failed connect — previously `connect`'s
+  //     error path cleared connectedDevice while the radio stayed connected,
+  //     and disconnect()'s `if (!connectedDevice) return` then made cleanup a
+  //     no-op, wedging the analyser until an app restart.
+  const CONNECT_TIMEOUT_MS = 15000;
+  const DISCONNECT_TIMEOUT_MS = 6000;
+  const DISCOVERY_TIMEOUT_MS = 12000;
+
+  const activeDeviceIdRef = useRef<string | null>(null);
+  const sessionChainRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  /** Run fn once every earlier session transition has settled, pass or fail. */
+  const serialiseSession = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = sessionChainRef.current.then(fn, fn);
+    // Keep the chain alive even when a link rejects, or every later
+    // transition would inherit that rejection.
+    sessionChainRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
+
   // Check BLE availability on mount
   useEffect(() => {
     isBleReady().then(setBleAvailable).catch(() => setBleAvailable(false));
@@ -207,7 +246,28 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
 
   // ─── Connect ──────────────────────────────────────────────────
 
-  const connect = useCallback(async (device: BleDeviceInfo) => {
+  /**
+   * Release whatever session exists, whether or not React state agrees that
+   * one does. Safe to call when nothing is connected.
+   */
+  const releaseSession = useCallback(async () => {
+    cleanupSubscriptions();
+    const staleId = activeDeviceIdRef.current;
+    activeDeviceIdRef.current = null;
+    if (!staleId) return;
+    try {
+      await withRaceTimeout(
+        () => disconnectDevice(staleId),
+        {timeoutMs: DISCONNECT_TIMEOUT_MS, label: 'TPI disconnect'},
+      );
+    } catch (err) {
+      // Timed out or the stack had already dropped it. Either way the id is
+      // forgotten, so the next connect starts from a clean slate.
+      console.warn('[TPI] Release failed, continuing anyway:', err);
+    }
+  }, []);
+
+  const connect = useCallback((device: BleDeviceInfo) => serialiseSession(async () => {
     try {
       setError(null);
       setConnectionStatus('connecting');
@@ -216,13 +276,25 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       setLiveValues({});
       setDeviceMetadata(null);
 
-      await connectToDevice(device.id);
+      // Always tear down first. The previous session's disconnect may still
+      // have been in flight (importing a reading used to fire it and move on),
+      // and connecting on top of that is what hung the radio.
+      await releaseSession();
+
+      await withRaceTimeout(
+        () => connectToDevice(device.id),
+        {timeoutMs: CONNECT_TIMEOUT_MS, label: 'TPI connect'},
+      );
+      activeDeviceIdRef.current = device.id;
 
       setConnectedDevice(device);
       setConnectionStatus('connected');
 
       // Monitor for unexpected disconnection
       disconnectSubRef.current = onDeviceDisconnected(device.id, () => {
+        // The radio dropped on its own; forget the id so the next connect
+        // does not try to release a session that no longer exists.
+        activeDeviceIdRef.current = null;
         setConnectionStatus('idle');
         setConnectedDevice(null);
         setServices([]);
@@ -233,63 +305,79 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
 
       // Discover services automatically
       try {
-        const discovered = await discoverServices(device.id);
+        const discovered = await withRaceTimeout(
+          () => discoverServices(device.id),
+          {timeoutMs: DISCOVERY_TIMEOUT_MS, label: 'TPI service discovery'},
+        );
         setServices(discovered);
       } catch (err) {
+        // Non-fatal: the connection is usable, the explorer just stays empty.
         console.warn('[TPI] Service discovery error:', err);
       }
 
       // Read device metadata (serial, cal dates, battery)
       try {
-        const meta = await readDeviceMetadata(device.id);
+        const meta = await withRaceTimeout(
+          () => readDeviceMetadata(device.id),
+          {timeoutMs: DISCOVERY_TIMEOUT_MS, label: 'TPI metadata read'},
+        );
         setDeviceMetadata(meta);
       } catch (err) {
+        // Non-fatal: serial, calibration dates and battery stay unknown.
         console.warn('[TPI] Metadata read error:', err);
       }
 
       // If known TPI model, also subscribe to production readings
       if (device.model) {
         const subs = subscribeToReadings(device.id, device.model, (partial) => {
+          // Order matters: spread prev first, then the incoming partial, then
+          // stamp the time. Previously ...prev came *after* timestamp, so the
+          // old timestamp always won and readings looked fresh when they were
+          // minutes stale.
           setRawReading((prev) => ({
-            o2: prev?.o2 ?? null,
-            co: prev?.co ?? null,
-            flueTemp: prev?.flueTemp ?? null,
-            ambientTemp: prev?.ambientTemp ?? null,
-            pressure: prev?.pressure ?? null,
-            efficiency: prev?.efficiency ?? null,
-            timestamp: new Date(),
+            o2: null,
+            co: null,
+            flueTemp: null,
+            ambientTemp: null,
+            pressure: null,
+            efficiency: null,
             ...prev,
             ...partial,
+            timestamp: new Date(),
           }));
         });
         readingSubsRef.current = subs;
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to connect';
+      // Hand back the radio before surfacing the error. Without this the
+      // analyser stayed physically connected while the app believed it was
+      // not, and every later attempt failed the same way until a restart.
+      await releaseSession();
       setError(message);
       setConnectionStatus('error');
       setConnectedDevice(null);
+      setServices([]);
+      setLiveValues({});
+      setDeviceMetadata(null);
     }
-  }, [cancelScan]);
+  }), [cancelScan, releaseSession, serialiseSession]);
 
   // ─── Disconnect ───────────────────────────────────────────────
 
-  const disconnect = useCallback(async () => {
-    if (!connectedDevice) return;
-
-    try {
-      setConnectionStatus('disconnecting');
-      cleanupSubscriptions();
-      await disconnectDevice(connectedDevice.id);
-    } catch (err) {
-      console.warn('[TPI] Disconnect error:', err);
-    } finally {
-      setConnectedDevice(null);
-      setServices([]);
-      setLiveValues({});
-      setConnectionStatus('idle');
-    }
-  }, [connectedDevice]);
+  const disconnect = useCallback(() => serialiseSession(async () => {
+    // No `if (!connectedDevice) return` guard. React state and the radio can
+    // disagree — a failed connect clears the state while the device stays
+    // connected — and that guard turned cleanup into a no-op in exactly the
+    // case that needed it. releaseSession is safe when nothing is connected.
+    setConnectionStatus('disconnecting');
+    await releaseSession();
+    setConnectedDevice(null);
+    setServices([]);
+    setLiveValues({});
+    setDeviceMetadata(null);
+    setConnectionStatus('idle');
+  }), [releaseSession, serialiseSession]);
 
   // ─── Characteristic read / monitor ────────────────────────────
 

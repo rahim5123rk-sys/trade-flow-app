@@ -127,7 +127,7 @@ export function getJobAddress(form: CustomerFormData) {
 // Job-address persistence helpers live in the dependency-free customerAddress
 // module (so they stay unit-testable); re-exported here as part of the customer
 // API surface.
-export {buildJobAddressPayload, resolveSameAsBilling} from './customerAddress';
+export {buildJobAddressPayload, resolveSameAsBilling, resolveSiteAddressFields} from './customerAddress';
 
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};

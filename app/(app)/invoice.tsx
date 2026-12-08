@@ -32,7 +32,7 @@ import {
   EMPTY_CUSTOMER_FORM,
   getJobAddress,
   prefillFromJob,
-  resolveSameAsBilling,
+  resolveSiteAddressFields,
 } from '../../components/CustomerSelector';
 import ConfettiBurst from '../../components/ConfettiBurst';
 import {upsertSiteAddress} from '../../components/forms';
@@ -55,6 +55,12 @@ import {
 import {sanitizeRecipients, sendCp12CertificateEmail} from '../../src/services/email';
 import {getNextInvoiceReference} from '../../src/services/formDocumentService';
 import {scheduleInvoiceOverdueReminder} from '../../src/services/notifications';
+import {computeDocumentTotals} from '../../src/utils/documentTotals';
+
+// Human date format used by both expiry_date and issue_date ("1 August 2026").
+function formatIssueDate(d: Date): string {
+  return d.toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
+}
 
 // Parse the human due-date string ("1 August 2026") stored in expiry_date into
 // epoch ms. Returns null when it can't be parsed (reminder is then skipped).
@@ -98,6 +104,10 @@ export default function CreateInvoiceScreen() {
   // ─── Invoice Meta ─────────────────────────────────────────────
   const [invoiceNumber, setInvoiceNumber] = useState('INV-0001');
   const [invoiceRef, setInvoiceRef] = useState('');
+  // The date the invoice was issued. Held in state and persisted, because it
+  // used to be generated fresh at PDF-render time — so re-saving or even just
+  // re-previewing an old invoice stamped today's date onto it.
+  const [issueDate, setIssueDate] = useState(formatIssueDate(new Date()));
   const [dueDate, setDueDate] = useState('');
   const [items, setItems] = useState<LineItem[]>([
     {description: '', quantity: 1, unitPrice: 0, vatPercent: 0},
@@ -177,6 +187,12 @@ export default function CreateInvoiceScreen() {
           if (ref) setInvoiceRef(ref);
         }
         setDueDate(existingDoc.expiry_date || '');
+        // Rows written before issue_date existed fall back to when the invoice
+        // was actually created — never to today, which is what re-dated them.
+        setIssueDate(
+          existingDoc.issue_date
+            || (existingDoc.created_at ? formatIssueDate(new Date(existingDoc.created_at)) : ''),
+        );
         setItems(existingDoc.items?.length ? existingDoc.items : [{description: '', quantity: 1, unitPrice: 0, vatPercent: 0}]);
         setDiscountPercent(String(existingDoc.discount_percent || 0));
         setNotes(existingDoc.notes || '');
@@ -186,6 +202,12 @@ export default function CreateInvoiceScreen() {
 
         const snap = existingDoc.customer_snapshot;
         const jobAddr = existingDoc.job_address;
+        // buildJobAddressPayload deliberately mirrors the billing address into
+        // job_address when "same as billing" is ticked, so PDF consumers always
+        // have a property address. That mirror must not be loaded back into the
+        // *editable* site fields: doing so meant unticking the toggle handed the
+        // user the landlord's address pre-filled as the site address.
+        const siteFields = resolveSiteAddressFields(jobAddr, snap);
         if (snap) {
           setCustomerForm({
             customerId: existingDoc.customer_id || null,
@@ -198,11 +220,7 @@ export default function CreateInvoiceScreen() {
             postCode: snap.postal_code || '',
             phone: snap.phone || '',
             email: snap.email || '',
-            sameAsBilling: resolveSameAsBilling(jobAddr, snap),
-            jobAddressLine1: jobAddr?.address_line_1 || '',
-            jobAddressLine2: jobAddr?.address_line_2 || '',
-            jobCity: jobAddr?.city || '',
-            jobPostCode: jobAddr?.postcode || '',
+            ...siteFields,
             siteContactName: '',
             siteContactEmail: '',
             siteContactPhone: '',
@@ -296,13 +314,12 @@ export default function CreateInvoiceScreen() {
     setItems(updated);
   };
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.quantity * item.unitPrice,
-    0,
-  );
-  const discount =
-    (subtotal * (parseFloat(discountPercent) || 0)) / 100;
-  const total = subtotal - discount;
+  // Money comes from the shared calculator, which is also what builds the PDF.
+  // This screen used to do `subtotal - discount` and leave VAT out, then save
+  // that as `documents.total` — so the stored figure and the invoice the
+  // customer received were different numbers.
+  const {subtotal, discountAmount: discount, vat, grandTotal: total} =
+    computeDocumentTotals({items, discountPercent});
 
   // ─── Validate ─────────────────────────────────────────────────
   const validate = (): boolean => {
@@ -337,8 +354,8 @@ export default function CreateInvoiceScreen() {
       type: 'invoice',
       number: parseInt(invoiceNumber.replace(/\D/g, '')) || 1,
       reference: invoiceNumber || undefined,
-      date: today,
-      expiryDate: dueDate || today,
+      date: issueDate || today,
+      expiryDate: dueDate || issueDate || today,
       status: statusOverride ?? (editingDocId ? (originalStatus || 'Unpaid') : 'Unpaid'),
       customerName: customerForm.customerName,
       customerCompany: customerForm.customerCompany || undefined,
@@ -418,6 +435,7 @@ export default function CreateInvoiceScreen() {
         number: parseInt(finalInvoiceRef.replace(/\D/g, '')) || 1,
         reference: finalInvoiceRef,
         expiry_date: dueDate || null,
+        issue_date: issueDate || null,
         status: editingDocId ? (originalStatus || status) : status,
         customer_id: finalCustomerId,
         customer_snapshot: snapshot,
@@ -710,6 +728,18 @@ export default function CreateInvoiceScreen() {
                 />
               </View>
             </View>
+            <View style={st.row}>
+              <View style={{flex: 1}}>
+                <Text style={[st.label, isDark && {color: theme.text.muted}]}>Issue Date</Text>
+                <TextInput
+                  style={[st.input, isDark && {backgroundColor: theme.surface.elevated, borderColor: theme.surface.border, color: theme.text.title}]}
+                  value={issueDate}
+                  onChangeText={setIssueDate}
+                  placeholder="1 August 2026"
+                  placeholderTextColor={isDark ? theme.text.placeholder : undefined}
+                />
+              </View>
+            </View>
             {invoiceRef ? (
               <View style={st.refRow}>
                 <Ionicons name="link" size={14} color={UI.brand.primary} />
@@ -891,6 +921,12 @@ export default function CreateInvoiceScreen() {
                   <Text style={[st.totalValue, {color: UI.brand.danger}]}>
                     -{fmtCurrency(discount)}
                   </Text>
+                </View>
+              )}
+              {vat > 0 && (
+                <View style={st.totalRow}>
+                  <Text style={st.totalLabel}>VAT</Text>
+                  <Text style={st.totalValue}>{fmtCurrency(vat)}</Text>
                 </View>
               )}
               <View style={st.totalDivider} />

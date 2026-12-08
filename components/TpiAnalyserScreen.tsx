@@ -131,23 +131,36 @@ export function TpiAnalyserScreen({
     }
   }, [connectedDevice, writeChar]);
 
-  const handleDisconnect = useCallback(async () => {
+  const handleDisconnect = useCallback(() => {
     onClose();
-    disconnect();
+    // Not awaited so the modal closes at once. Safe because the context
+    // serialises session transitions: a later connect queues behind this
+    // disconnect instead of racing it.
+    disconnect().catch(() => { });
   }, [disconnect, onClose]);
 
   const handleUseReadings = useCallback(() => {
-    // Turn off pump before closing
-    if (pumpOn && connectedDevice && writeChar) {
-      writeChar(TPI_FGA_SERVICE_UUID, TPI_CHAR_COMMAND, btoa('CMD*PUMP=OFF')).catch(() => { });
-    }
     onUseReadings?.();
     onClose();
     // Disconnect after import so the next "Connect TPI" tap (e.g. for the
     // High reading after Low was just imported) starts a clean session —
     // fresh modal state, fresh live values. Avoids stale cross-talk between
     // the Low and High FGA groups.
-    disconnect().catch(() => { });
+    //
+    // The pump-off write has to land *before* the disconnect, so chain them
+    // rather than firing both: previously the write was launched separately
+    // and the disconnect could tear the link down first, leaving the pump
+    // running on the analyser.
+    void (async () => {
+      if (pumpOn && connectedDevice && writeChar) {
+        try {
+          await writeChar(TPI_FGA_SERVICE_UUID, TPI_CHAR_COMMAND, btoa('CMD*PUMP=OFF'));
+        } catch {
+          // Best effort — never block teardown on the pump command.
+        }
+      }
+      await disconnect().catch(() => { });
+    })();
   }, [onUseReadings, onClose, pumpOn, connectedDevice, writeChar, disconnect]);
 
   const handleSelectFuel = useCallback((ft: FuelType) => {

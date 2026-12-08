@@ -409,13 +409,29 @@ export function BleConnectModal({visible, onClose, onSelectValue, onUseReadings}
             </>
           )}
 
-          {/* Connecting spinner */}
+          {/* Connecting spinner.
+              The Cancel is not decoration: this state used to be a dead end.
+              A connect issued while a previous disconnect was still in flight
+              never settled, so the spinner ran forever with no way out and the
+              app had to be force-quit. Connects now time out on their own, and
+              this gives the user an immediate exit either way. */}
           {isConnecting && (
             <View style={styles.emptyState}>
               <ActivityIndicator size="large" color={accent} />
               <Text style={[styles.emptyText, {color: textSecondary}]}>
                 Connecting...
               </Text>
+              <TouchableOpacity
+                style={[styles.cancelConnectBtn, {borderColor: textMuted}]}
+                onPress={() => {
+                  onClose();
+                  disconnect().catch(() => { });
+                }}
+              >
+                <Text style={[styles.cancelConnectText, {color: textSecondary}]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
             </View>
           )}
 
@@ -757,6 +773,17 @@ const styles = StyleSheet.create({
   },
   emptyHint: {
     fontSize: 13,
+  },
+  cancelConnectBtn: {
+    marginTop: 8,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  cancelConnectText: {
+    fontSize: 15,
+    fontWeight: '600',
   },
   initCountdown: {
     marginTop: 18,

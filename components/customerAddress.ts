@@ -58,6 +58,32 @@ export function buildJobAddressPayload(form: JobAddressFormFields) {
  *   billing address on the customer snapshot (the pre-fix bug wrote the billing
  *   address into job_address even when the user never entered a distinct site).
  */
+/**
+ * The site-address form fields to hydrate when loading a saved invoice/quote.
+ *
+ * buildJobAddressPayload deliberately mirrors the *billing* address into
+ * `job_address` when "same as billing" is ticked, so downstream PDF and detail
+ * consumers always have a property address to print. That mirror must never be
+ * loaded back into the editable site fields.
+ *
+ * It was, and the result was the reported bug: open an invoice saved as "same
+ * as billing", untick the toggle to enter a real site address, and the
+ * landlord's address was already sitting in the site fields — the app appeared
+ * to copy one address onto the other. Blank fields are correct here: there is
+ * no distinct site address on record, which is exactly what the flag says.
+ */
+export function resolveSiteAddressFields(jobAddr: any, snapshot: any) {
+  const sameAsBilling = resolveSameAsBilling(jobAddr, snapshot);
+  const site = sameAsBilling ? null : jobAddr;
+  return {
+    sameAsBilling,
+    jobAddressLine1: site?.address_line_1 || '',
+    jobAddressLine2: site?.address_line_2 || '',
+    jobCity: site?.city || '',
+    jobPostCode: site?.postcode || '',
+  };
+}
+
 export function resolveSameAsBilling(jobAddr: any, snapshot: any): boolean {
   if (jobAddr && typeof jobAddr.same_as_billing === 'boolean') {
     return jobAddr.same_as_billing;

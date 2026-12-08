@@ -35,6 +35,7 @@ import GasFormDetails from '../../../../components/documents/GasFormDetails';
 import {Colors, UI} from '../../../../constants/theme';
 import {DS, dueDateColor, fmtCurrency, secondaryColors, statusKind, tabular} from '../../../../constants/designSystem';
 import {supabase} from '../../../../src/config/supabase';
+import {resolveDocumentGrandTotal} from '../../../../src/utils/documentTotals';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useOfflineMode} from '../../../../src/context/OfflineContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
@@ -717,7 +718,7 @@ export default function DocumentDetailScreen() {
   const overduePreview = composeOverdueReminder({
     customerName: doc.customer_snapshot?.name || '',
     invoiceRef: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
-    amountDue: fmtCurrency(doc.total),
+    amountDue: fmtCurrency(resolveDocumentGrandTotal(doc as any)),
     dueDate: doc.expiry_date ? formatDisplayDate(doc.expiry_date) : '',
     daysOverdue,
   });
@@ -746,7 +747,7 @@ export default function DocumentDetailScreen() {
         input: {
           customerName: doc.customer_snapshot?.name || '',
           invoiceRef: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
-          amountDue: fmtCurrency(doc.total),
+          amountDue: fmtCurrency(resolveDocumentGrandTotal(doc as any)),
           dueDate: doc.expiry_date ? formatDisplayDate(doc.expiry_date) : '',
           daysOverdue,
         },
@@ -904,7 +905,7 @@ export default function DocumentDetailScreen() {
               <View style={[styles.totalsDivider, isDark && {backgroundColor: theme.surface.divider}]} />
               <View style={styles.totalRow}>
                 <Text style={[styles.totalLabel, isDark && {color: theme.text.title}]}>Total</Text>
-                <Text style={[styles.totalValue, tabular, {color: isDark ? theme.text.title : DS.textPrimary}]}>{fmtCurrency(doc.total)}</Text>
+                <Text style={[styles.totalValue, tabular, {color: isDark ? theme.text.title : DS.textPrimary}]}>{fmtCurrency(resolveDocumentGrandTotal(doc as any))}</Text>
               </View>
             </View>
           </View>

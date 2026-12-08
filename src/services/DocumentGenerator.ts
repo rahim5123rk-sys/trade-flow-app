@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { supabase } from '../config/supabase';
 import { escapeHtml } from '../utils/escapeHtml';
+import { computeDocumentTotals } from '../utils/documentTotals';
 import { hasRichMarkup, richTextToPlain, sanitizeRichText } from '../utils/sanitizeRichText';
 import { getSignedUrl, uploadDocPdfAndGetUrl } from './storage';
 
@@ -109,20 +110,20 @@ function buildDocumentHtml(data: DocumentData, company: CompanyInfo): string {
   const isQuote = data.type === 'quote';
 
   // --- Calculations ---
-  let subtotal = 0;
-  let totalVat = 0;
+  // Shared with the create screens via computeDocumentTotals. These used to be
+  // two separate implementations that disagreed about VAT, so the PDF and the
+  // stored `documents.total` were different numbers.
+  const { subtotal, discountAmount, vat: adjustedVat, balanceDue } =
+    computeDocumentTotals({
+      items: data.items,
+      discountPercent: data.discountPercent,
+      partialPayment: data.partialPayment,
+    });
+
   const lineRows = data.items.map((item) => {
     const totalExVat = item.quantity * item.unitPrice;
-    const vatAmount = totalExVat * (item.vatPercent / 100);
-    subtotal += totalExVat;
-    totalVat += vatAmount;
-    return { ...item, totalExVat, vatAmount };
+    return { ...item, totalExVat, vatAmount: totalExVat * (item.vatPercent / 100) };
   });
-
-  const discountAmount = subtotal * (data.discountPercent / 100);
-  const adjustedVat = totalVat * ((subtotal - discountAmount) / subtotal) || 0;
-  const grandTotal = (subtotal - discountAmount) + adjustedVat;
-  const balanceDue = grandTotal - data.partialPayment;
 
   // --- Labels ---
   const title = isQuote ? 'QUOTE' : 'INVOICE';

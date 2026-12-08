@@ -1057,7 +1057,7 @@ export function getJobAddress(form: CustomerFormData) {
 // Job-address persistence helpers live in customerUtils to keep a single source
 // of truth; re-exported here so invoice/quote screens import them alongside the
 // rest of the customer-form API.
-export {buildJobAddressPayload, resolveSameAsBilling} from './customerUtils';
+export {buildJobAddressPayload, resolveSameAsBilling, resolveSiteAddressFields} from './customerUtils';
 
 export function prefillFromJob(job: any): CustomerFormData {
   const snap = job.customer_snapshot || {};

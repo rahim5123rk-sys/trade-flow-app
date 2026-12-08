@@ -29,6 +29,7 @@ import {Colors, UI} from '../../../../constants/theme';
 import {tabular} from '../../../../constants/designSystem';
 import {useDocuments, type DocumentSortKey} from '../../../../hooks/useDocuments';
 import {supabase} from '../../../../src/config/supabase';
+import {resolveDocumentGrandTotal} from '../../../../src/utils/documentTotals';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {Document} from '../../../../src/types';
@@ -377,7 +378,12 @@ export default function DocumentsHubScreen() {
 
   const landingStats = useMemo(() => {
     const invoices = documents.filter((d) => d.type === 'invoice' && !isGasFormDocument(d));
-    const sumOf = (list: Document[]) => list.reduce((sum, d) => sum + (parseFloat(String(d.total)) || 0), 0);
+    // Derived from each document's line items rather than read from the stored
+    // `total` column, because rows written before the VAT fix hold the
+    // VAT-exclusive figure. This makes historical invoices report the amount
+    // they were actually issued for, without rewriting financial records.
+    const sumOf = (list: Document[]) =>
+      list.reduce((sum, d) => sum + resolveDocumentGrandTotal(d as any), 0);
 
     const total = sumOf(invoices);
     const paid = sumOf(invoices.filter((d) => d.status === 'Paid'));

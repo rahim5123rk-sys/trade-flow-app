@@ -38,6 +38,36 @@ export async function withAbortTimeout<T>(
 }
 
 /**
+ * Race an operation against a timeout and *reject* when the timeout wins.
+ *
+ * For native calls that cannot be aborted — react-native-ble-plx in
+ * particular. withAbortTimeout is no use there: it awaits the operation, so if
+ * the native side never settles the promise, aborting the signal changes
+ * nothing and withAbortTimeout never settles either. That is exactly how the
+ * analyser froze the app — a connect issued while a disconnect was still in
+ * flight never resolved or rejected, and the UI sat in 'connecting' forever.
+ *
+ * This rejects on time regardless of what the underlying call does, so a wedged
+ * BLE operation becomes an error the caller can recover from. The operation is
+ * left to settle (or not) on its own; its result is discarded.
+ */
+export function withRaceTimeout<T>(
+  operation: () => Promise<T>,
+  {timeoutMs, label}: WithAbortTimeoutOptions,
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    (async () => operation())(),
+    new Promise<never>((_resolve, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new TimeoutError(`${label} timed out after ${timeoutMs}ms`)),
+        timeoutMs,
+      );
+    }),
+  ]).finally(() => clearTimeout(timeoutId)) as Promise<T>;
+}
+
+/**
  * Race any promise/thenable against a timeout. If the timeout fires first, returns null.
  * Use for Supabase client queries that don't support AbortController.
  * Wraps thenables (like PostgREST builders) into proper Promises automatically.
