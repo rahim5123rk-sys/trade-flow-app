@@ -42,10 +42,15 @@ const EXPIRING_SOON_DAYS = 14;
  * here, which is reported as such rather than silently showing zeroes.
  */
 async function revenueCatOverview(): Promise<Record<string, unknown>> {
-  const key = Deno.env.get('REVENUECAT_REST_API_KEY');
+  // The v2 key is separate on purpose: REVENUECAT_REST_API_KEY holds the v1
+  // key that admin-refresh-subscription uses for per-account re-syncs, and
+  // overwriting it would break that.
+  const key = Deno.env.get('REVENUECAT_V2_API_KEY');
   const projectId = Deno.env.get('REVENUECAT_PROJECT_ID');
 
-  if (!key) return { ok: false, error: 'REVENUECAT_REST_API_KEY is not set' };
+  if (!key) {
+    return { ok: false, error: 'REVENUECAT_V2_API_KEY is not set (needs a v2-scoped key, separate from the v1 key)' };
+  }
   if (!projectId) {
     return {
       ok: false,
@@ -71,13 +76,26 @@ async function revenueCatOverview(): Promise<Record<string, unknown>> {
     }
 
     const data = await resp.json();
-    // v2 returns {metrics:[{id,value,unit,...}]}. Flattened to id->value so the
-    // dashboard does not have to know the envelope shape.
-    const metrics: Record<string, unknown> = {};
-    for (const m of data?.metrics ?? []) {
-      if (m?.id) metrics[m.id] = m.value;
-    }
-    return { ok: true, metrics, raw: data?.metrics ?? [] };
+
+    // Passed through with name, unit and period intact rather than flattened
+    // to id->value. The unit distinguishes a count from an amount, and the
+    // period says what window the figure covers — MRR is instantaneous while
+    // Revenue is trailing 28 days, and showing them identically would imply
+    // they are comparable.
+    //
+    // The currency is RevenueCat's own (USD here) and is reported as given.
+    // Our own MRR estimate is GBP, so the two must not be merged or compared
+    // without saying so.
+    const metrics = (data?.metrics ?? []).map((m: any) => ({
+      id: m?.id,
+      name: m?.name ?? m?.id,
+      value: m?.value,
+      unit: m?.unit ?? '',
+      period: m?.period ?? '',
+      description: m?.description ?? '',
+    }));
+
+    return { ok: true, currency: data?.currency ?? null, metrics };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'RevenueCat request failed' };
   }
