@@ -81,3 +81,64 @@ export function countByField<T extends Record<string, any>>(
     .map(([type, count]) => ({type, count}))
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
 }
+
+/** UTC calendar day (YYYY-MM-DD) for a timestamp. */
+export function dayStart(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) throw new Error(`unparseable date: ${iso}`);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Every day in the window pre-seeded to zero. */
+export function emptyDays(days: number, now: Date = new Date()): Map<string, number> {
+  const out = new Map<string, number>();
+  const cursor = new Date(now.getTime());
+  cursor.setUTCHours(0, 0, 0, 0);
+  cursor.setUTCDate(cursor.getUTCDate() - days);
+  while (cursor.getTime() <= now.getTime()) {
+    out.set(dayStart(cursor.toISOString()), 0);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
+export function bucketByDay(
+  rows: Array<{created_at?: string | null}> | null | undefined,
+  days: number,
+  now: Date = new Date(),
+): WeekBucket[] {
+  const buckets = emptyDays(days, now);
+  for (const row of rows ?? []) {
+    const created = row?.created_at;
+    if (!created) continue;
+    let key: string;
+    try { key = dayStart(created); } catch { continue; }
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+  }
+  return [...buckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([week, count]) => ({week, count}));
+}
+
+/** Above this many days, daily buckets are too dense to read. */
+export const DAILY_MAX_DAYS = 31;
+
+export type Granularity = 'day' | 'week';
+
+/**
+ * Bucket at whatever granularity suits the range.
+ *
+ * A year of daily points is ~365 columns in a few hundred pixels — unreadable,
+ * and slow to render. A fortnight of weekly points is two columns, which is not
+ * a trend. The range picks the unit rather than the caller guessing.
+ */
+export function bucketSeries(
+  rows: Array<{created_at?: string | null}> | null | undefined,
+  days: number,
+  now: Date = new Date(),
+): {granularity: Granularity; points: WeekBucket[]} {
+  if (days <= DAILY_MAX_DAYS) {
+    return {granularity: 'day', points: bucketByDay(rows, days, now)};
+  }
+  return {granularity: 'week', points: bucketByWeek(rows, days, now)};
+}

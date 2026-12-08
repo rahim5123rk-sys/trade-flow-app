@@ -11,16 +11,77 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeadersFor } from '../_shared/admin-cors.ts';
 import { requireAdmin } from '../_shared/admin-auth.ts';
-import { bucketByWeek, countByField } from '../_shared/admin-stats-buckets.ts';
+import { bucketSeries, countByField } from '../_shared/admin-stats-buckets.ts';
+import { trialFunnel } from '../_shared/admin-trial-funnel.ts';
 
 /** Pricing from the published plans, used to estimate recurring revenue. */
 const PRO_MONTHLY_PENCE = 2000;
 const PRO_ANNUAL_PENCE = 17999;
 
-/** How far back the trend charts look. */
-const TREND_DAYS = 84; // 12 weeks
+/**
+ * Ranges the caller may ask for. An allowlist rather than an arbitrary number:
+ * `days` arrives from the browser and feeds a query bound, so an unbounded
+ * value would let anyone ask for the whole table.
+ */
+const ALLOWED_TREND_DAYS = [7, 28, 84, 182, 365] as const;
+const DEFAULT_TREND_DAYS = 84;
 /** A subscription or trial ending inside this window is worth surfacing. */
 const EXPIRING_SOON_DAYS = 14;
+
+/**
+ * RevenueCat's aggregate metrics.
+ *
+ * Deliberately isolated in its own try/catch and returned as {ok:false,error}
+ * rather than thrown: this is a third-party call on the critical path of a
+ * dashboard that is mostly our own data, and RevenueCat being slow or the key
+ * lacking scope must not blank the rest of the page.
+ *
+ * Note the API version. The rest of this codebase uses RevenueCat v1
+ * (/v1/subscribers/{id}), but aggregate metrics only exist on v2, and v2
+ * requires a key issued for v2 plus the v2 project id. A v1 key returns 401
+ * here, which is reported as such rather than silently showing zeroes.
+ */
+async function revenueCatOverview(): Promise<Record<string, unknown>> {
+  const key = Deno.env.get('REVENUECAT_REST_API_KEY');
+  const projectId = Deno.env.get('REVENUECAT_PROJECT_ID');
+
+  if (!key) return { ok: false, error: 'REVENUECAT_REST_API_KEY is not set' };
+  if (!projectId) {
+    return {
+      ok: false,
+      error: 'REVENUECAT_PROJECT_ID is not set (the v2 project id, e.g. proj1ab2c3d4)',
+    };
+  }
+
+  try {
+    const resp = await fetch(
+      `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}/metrics/overview`,
+      { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } },
+    );
+
+    if (!resp.ok) {
+      const body = await resp.text();
+      return {
+        ok: false,
+        status: resp.status,
+        error: resp.status === 401
+          ? 'RevenueCat rejected the key. Aggregate metrics need a v2 API key; the one configured may be v1.'
+          : `RevenueCat returned ${resp.status}: ${body.slice(0, 200)}`,
+      };
+    }
+
+    const data = await resp.json();
+    // v2 returns {metrics:[{id,value,unit,...}]}. Flattened to id->value so the
+    // dashboard does not have to know the envelope shape.
+    const metrics: Record<string, unknown> = {};
+    for (const m of data?.metrics ?? []) {
+      if (m?.id) metrics[m.id] = m.value;
+    }
+    return { ok: true, metrics, raw: data?.metrics ?? [] };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'RevenueCat request failed' };
+  }
+}
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -49,6 +110,16 @@ Deno.serve(async (req) => {
   } catch (resp) {
     return resp instanceof Response ? resp : json({ error: 'Unauthorized' }, 401);
   }
+
+  let requested: number = DEFAULT_TREND_DAYS;
+  try {
+    const body = await req.json();
+    const asked = Number(body?.days);
+    if (ALLOWED_TREND_DAYS.includes(asked as any)) requested = asked;
+  } catch {
+    // No body, or not JSON — the default range is fine.
+  }
+  const TREND_DAYS = requested;
 
   try {
     const now = new Date();
@@ -99,6 +170,8 @@ Deno.serve(async (req) => {
       }
     }
 
+    const funnel = trialFunnel(subRows ?? [], now);
+
     // Trials and paid periods about to lapse — the actionable list.
     const [{ data: endingTrials }, { data: endingSubs }] = await Promise.all([
       admin.from('profiles')
@@ -125,9 +198,15 @@ Deno.serve(async (req) => {
 
     const documentsByType = countByField(typeRows as any[], 'type');
 
+    // Started last so its latency overlaps nothing else we still need.
+    const revenueCat = await revenueCatOverview();
+
     return json({
       generatedAt: now.toISOString(),
+      trialFunnel: funnel,
+      revenueCat,
       trendDays: TREND_DAYS,
+      allowedTrendDays: ALLOWED_TREND_DAYS,
       totals: { companies, profiles, admins, workers, customers, documents, jobs },
       subscriptions: { pro, trialing, starter, override, monthly, annual },
       revenue: {
@@ -139,8 +218,8 @@ Deno.serve(async (req) => {
         trials: endingTrials ?? [],
         subscriptions: endingSubs ?? [],
       },
-      signupsByWeek: bucketByWeek((signupRows ?? []) as any, TREND_DAYS),
-      documentsByWeek: bucketByWeek((docRows ?? []) as any, TREND_DAYS),
+      signups: bucketSeries((signupRows ?? []) as any, TREND_DAYS),
+      documents: bucketSeries((docRows ?? []) as any, TREND_DAYS),
       documentsByType,
     });
   } catch (err) {

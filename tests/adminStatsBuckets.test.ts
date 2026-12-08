@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketByWeek,
+  bucketSeries,
   countByField,
   emptyWeeks,
   weekStart,
@@ -91,4 +92,36 @@ test('countByField labels missing values rather than dropping them', () => {
 test('countByField on nothing is empty, not a throw', () => {
   assert.deepEqual(countByField(null, 'type'), []);
   assert.deepEqual(countByField([], 'type'), []);
+});
+
+// ─── Granularity follows the range ─────────────────────────────────
+
+test('short ranges bucket by day', () => {
+  const {granularity, points} = bucketSeries([{created_at: '2026-12-08T09:00:00Z'}], 7, NOW);
+  assert.equal(granularity, 'day');
+  assert.equal(points.length, 8, '7 days plus today');
+  assert.equal(points.find(p => p.week === '2026-12-08').count, 1);
+});
+
+test('long ranges bucket by week', () => {
+  // A year of daily points is ~365 columns in a few hundred pixels.
+  const {granularity, points} = bucketSeries([], 365, NOW);
+  assert.equal(granularity, 'week');
+  assert.ok(points.length < 60, `${points.length} weekly points, not 365 daily`);
+});
+
+test('the day/week boundary is at 31 days', () => {
+  assert.equal(bucketSeries([], 28, NOW).granularity, 'day');
+  assert.equal(bucketSeries([], 84, NOW).granularity, 'week');
+});
+
+test('daily buckets are continuous and skip junk like weekly ones', () => {
+  const {points} = bucketSeries([
+    {created_at: null},
+    {created_at: 'rubbish'},
+    {created_at: '2026-12-07T23:59:00Z'},
+    {created_at: '2026-12-08T00:00:01Z'},
+  ] as any, 7, NOW);
+  assert.equal(points.reduce((s, p) => s + p.count, 0), 2);
+  assert.equal(points.find(p => p.week === '2026-12-07').count, 1, 'UTC day boundary respected');
 });
