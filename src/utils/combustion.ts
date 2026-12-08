@@ -69,38 +69,37 @@ const SIEGERT_K: Record<string, number> = {
 // ─── Exported Functions ─────────────────────────────────────────
 
 /**
- * Whether a frame of analyser readings is startup noise rather than a
- * measurement.
+ * Below this, the O2 cell is not producing a reading yet.
+ *
+ * A gas appliance's flue runs somewhere around 2-9% O2, and even badly
+ * under-aerated combustion does not approach zero: 0% O2 is perfect
+ * stoichiometry, which no real appliance reaches. So a value this low is the
+ * sensor reporting nothing, not a measurement.
+ */
+const O2_SENSOR_LIVE_THRESHOLD = 0.5;
+
+/**
+ * Whether the O2 cell is producing readings.
  *
  * CO2 is derived as `CO2max × (1 − O2/20.9)`, so an O2 of 0 yields CO2max
- * exactly — 11.7% on natural gas. That is what the analyser showed while it
- * was still initialising, because it publishes 0 before its sensors are live.
- * 11.7% is not a plausible real measurement; it is the theoretical ceiling at
- * perfect stoichiometry, which no appliance achieves.
+ * exactly — 11.7% on natural gas, the theoretical ceiling. That is the number
+ * shown during warm-up, looking just like a real reading.
  *
- * Judged on the whole frame rather than O2 alone. A genuinely low O2 reading
- * does occur in a flue, so O2 near zero only means "not started" when nothing
- * else is reporting either — no CO, no flue temperature. A live analyser
- * sitting in ambient air reads about 20.9% O2, so a real frame always has
- * something in it.
+ * Judged on O2 alone, and this is the correction to a first attempt that
+ * required the whole frame to be blank. Only the electrochemical O2 cell needs
+ * to warm up; the flue and ambient thermistors report real temperatures
+ * immediately (the DC710 sends "16.17" and "15.39" from the moment it
+ * connects, per parseCharacteristicValue). So a warming-up frame is never
+ * all-zero, and testing the other fields just masked the case it was meant to
+ * catch.
+ *
+ * Callers should latch this: once the cell has reported a plausible value the
+ * analyser is warm for the rest of the session, so a genuinely low O2 later —
+ * with the probe in a flue — is a measurement, not a regression to warm-up.
  */
-export function isInitialisingReading(reading: {
-  o2?: number | null;
-  co?: number | null;
-  flueTemp?: number | null;
-  ambientTemp?: number | null;
-} | null | undefined): boolean {
-  if (!reading) return true;
-
-  const blank = (v: number | null | undefined) =>
-    v == null || !isFinite(v) || Math.abs(v) < 0.001;
-
-  // Nothing at all yet.
-  if (reading.o2 == null || !isFinite(reading.o2)) return true;
-
-  // An all-zero frame is the analyser reporting before it has anything to say.
-  return blank(reading.o2) && blank(reading.co) && blank(reading.flueTemp)
-    && blank(reading.ambientTemp);
+export function isO2SensorLive(o2: number | null | undefined): boolean {
+  if (o2 == null || !isFinite(o2)) return false;
+  return o2 >= O2_SENSOR_LIVE_THRESHOLD;
 }
 
 /**

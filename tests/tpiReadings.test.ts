@@ -1,63 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateCO2FromO2, isInitialisingReading} from '../src/utils/combustion';
+import {calculateCO2FromO2, isO2SensorLive} from '../src/utils/combustion';
 import {parseBatteryLevel} from '../src/utils/bleParsing';
 
 // ─── The 11.7% CO2 report ──────────────────────────────────────────
 
 test('an O2 of zero really does yield 11.7% CO2 — the reported number', () => {
-  // Not a display bug: CO2max x (1 - 0/20.9) = 11.7 for natural gas. The
-  // analyser publishes zeroes before its sensors are live, so this is the
-  // theoretical ceiling being shown as if it were a measurement.
+  // Not a display bug: CO2max x (1 - 0/20.9) = 11.7 for natural gas. The cell
+  // publishes 0 before it is live, so the theoretical ceiling was shown as
+  // though it were a measurement.
   assert.equal(calculateCO2FromO2(0, 'Natural Gas'), 11.7);
 });
 
-test('an all-zero frame is treated as initialising', () => {
-  assert.equal(
-    isInitialisingReading({o2: 0, co: 0, flueTemp: 0, ambientTemp: 0}),
-    true,
-  );
+test('O2 reading 20.9 in fresh air gives 0% CO2, which is correct', () => {
+  // "then it goes to 0" is the analyser working, not a second bug.
+  assert.equal(calculateCO2FromO2(20.9, 'Natural Gas'), 0);
 });
 
-test('a null or absent reading is initialising', () => {
-  assert.equal(isInitialisingReading(null), true);
-  assert.equal(isInitialisingReading(undefined), true);
-  assert.equal(isInitialisingReading({o2: null}), true);
-  assert.equal(isInitialisingReading({}), true);
+test('a warming-up cell is not live', () => {
+  assert.equal(isO2SensorLive(0), false);
+  assert.equal(isO2SensorLive(0.0), false);
+  assert.equal(isO2SensorLive(null), false);
+  assert.equal(isO2SensorLive(undefined), false);
+  assert.equal(isO2SensorLive(NaN), false);
 });
 
-test('a non-finite O2 is initialising', () => {
-  assert.equal(isInitialisingReading({o2: NaN}), true);
+test('a warming-up frame still carrying live temperatures is not live', () => {
+  // The case the first attempt missed. Only the electrochemical O2 cell warms
+  // up; the thermistors report real temperatures from the moment it connects,
+  // so requiring the whole frame to be blank never matched.
+  const warmingUp = {o2: 0, co: 0, flueTemp: 16.17, ambientTemp: 15.39};
+  assert.equal(isO2SensorLive(warmingUp.o2), false,
+    'live temperatures must not imply a live O2 cell');
 });
 
-test('a live analyser in fresh air is NOT initialising', () => {
-  // ~20.9% O2 is what a working sensor reads in ambient air.
-  assert.equal(
-    isInitialisingReading({o2: 20.9, co: 0, flueTemp: 16.2, ambientTemp: 15.4}),
-    false,
-  );
+test('a cell reading fresh air is live', () => {
+  assert.equal(isO2SensorLive(20.9), true);
 });
 
-test('a genuinely low O2 in a flue is NOT initialising', () => {
-  // The important case: a well-combusting appliance really can read low O2.
-  // Judging on O2 alone would have hidden real readings.
-  assert.equal(
-    isInitialisingReading({o2: 0, co: 24, flueTemp: 180, ambientTemp: 19}),
-    false,
-    'CO and flue temp prove the analyser is measuring',
-  );
-  assert.equal(
-    isInitialisingReading({o2: 2.1, co: 0, flueTemp: 0, ambientTemp: 0}),
-    false,
-    'a real O2 value alone is enough',
-  );
+test('a real flue reading is live', () => {
+  // A gas appliance runs about 2-9% O2. These are measurements.
+  assert.equal(isO2SensorLive(2.1), true);
+  assert.equal(isO2SensorLive(9), true);
+  assert.equal(isO2SensorLive(0.5), true, 'the threshold itself counts as live');
 });
 
-test('a frame carrying only flue temperature is already measuring', () => {
-  assert.equal(
-    isInitialisingReading({o2: 0, co: 0, flueTemp: 120, ambientTemp: 0}),
-    false,
-  );
+test('below the threshold is treated as not live', () => {
+  // 0% O2 is perfect stoichiometry, which no real appliance reaches.
+  assert.equal(isO2SensorLive(0.4), false);
 });
 
 // ─── Battery level parsing ─────────────────────────────────────────

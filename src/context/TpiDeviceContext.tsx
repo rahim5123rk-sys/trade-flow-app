@@ -47,7 +47,7 @@ import type {
   TpiDeviceMetadata,
   TpiGasAnalyserReading,
 } from '../types/tpiDevice';
-import {calculateCO2FromO2, calculateCOCO2Ratio, isInitialisingReading, tpiReadingsToFGA} from '../utils/combustion';
+import {calculateCO2FromO2, calculateCOCO2Ratio, isO2SensorLive, tpiReadingsToFGA} from '../utils/combustion';
 
 // ─── Context Type ───────────────────────────────────────────────
 
@@ -129,6 +129,12 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
   const [services, setServices] = useState<DiscoveredService[]>([]);
   const [liveValues, setLiveValues] = useState<Record<string, string>>({});
   const [rawReading, setRawReading] = useState<TpiGasAnalyserReading | null>(null);
+  /**
+   * Latched once the O2 cell reports a plausible value. The cell warms up once
+   * per session and stays warm, so this must not flip back: with the probe in
+   * a flue O2 legitimately falls low, and that is a reading, not warm-up.
+   */
+  const [o2SensorLive, setO2SensorLive] = useState(false);
   const [fuelType, setFuelType] = useState<FuelType>('Natural Gas');
   const [bleAvailable, setBleAvailable] = useState(false);
   const [deviceMetadata, setDeviceMetadata] = useState<TpiDeviceMetadata | null>(null);
@@ -190,17 +196,18 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
    * CO2 = 11.7% — CO2max for natural gas, the theoretical ceiling, not a
    * reading.
    */
-  const isInitialising = useMemo(
-    () => connectionStatus === 'connected' && isInitialisingReading(rawReading),
-    [connectionStatus, rawReading],
-  );
+  useEffect(() => {
+    if (!o2SensorLive && isO2SensorLive(rawReading?.o2)) setO2SensorLive(true);
+  }, [rawReading?.o2, o2SensorLive]);
+
+  const isInitialising = connectionStatus === 'connected' && !o2SensorLive;
 
   const latestReading: TpiCompleteReading | null = useMemo(() => {
     if (!rawReading) return null;
 
     // Derived values are withheld during warm-up rather than shown as the
     // theoretical maximum.
-    if (isInitialisingReading(rawReading)) {
+    if (!o2SensorLive) {
       return {...rawReading, co2: null, ratio: null};
     }
 
@@ -212,7 +219,7 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       co2,
       ratio,
     };
-  }, [rawReading, fuelType]);
+  }, [rawReading, fuelType, o2SensorLive]);
 
   // ─── Computed: FGA form values (ready to populate fields) ──────
 
@@ -220,9 +227,9 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
     if (!latestReading) return {co: '', co2: '', ratio: ''};
     // Blank while initialising. These values populate gas safety certificate
     // fields, so a startup 11.7% must never be importable onto a document.
-    if (isInitialisingReading(latestReading)) return {co: '', co2: '', ratio: ''};
+    if (!o2SensorLive) return {co: '', co2: '', ratio: ''};
     return tpiReadingsToFGA(latestReading.o2, latestReading.co, fuelType);
-  }, [latestReading, fuelType]);
+  }, [latestReading, fuelType, o2SensorLive]);
 
   // ─── Scan (all devices) ───────────────────────────────────────
 
@@ -298,6 +305,8 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
       setServices([]);
       setLiveValues({});
       setDeviceMetadata(null);
+      // A new session starts cold, even on the same analyser.
+      setO2SensorLive(false);
 
       // Always tear down first. The previous session's disconnect may still
       // have been in flight (importing a reading used to fire it and move on),
@@ -399,6 +408,7 @@ export function TpiDeviceProvider({children}: {children: React.ReactNode}) {
     setServices([]);
     setLiveValues({});
     setDeviceMetadata(null);
+    setO2SensorLive(false);
     setConnectionStatus('idle');
   }), [releaseSession, serialiseSession]);
 
