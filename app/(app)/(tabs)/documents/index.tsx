@@ -30,6 +30,7 @@ import {tabular} from '../../../../constants/designSystem';
 import {useDocuments, type DocumentSortKey} from '../../../../hooks/useDocuments';
 import {supabase} from '../../../../src/config/supabase';
 import {resolveDocumentGrandTotal} from '../../../../src/utils/documentTotals';
+import {useDocumentDensity} from '../../../../src/hooks/useDocumentDensity';
 import {useAuth} from '../../../../src/context/AuthContext';
 import {useAppTheme} from '../../../../src/context/ThemeContext';
 import {Document} from '../../../../src/types';
@@ -376,6 +377,8 @@ export default function DocumentsHubScreen() {
 
   // ─── Landing Stats ────────────────────────────────────────────
 
+  const {density, cycleDensity, meta: densityMeta} = useDocumentDensity();
+
   const landingStats = useMemo(() => {
     const invoices = documents.filter((d) => d.type === 'invoice' && !isGasFormDocument(d));
     // Derived from each document's line items rather than read from the stored
@@ -500,6 +503,10 @@ export default function DocumentsHubScreen() {
           ? docTypeBadge.text
           : statusStyle.color;
 
+    const badgeLabel = isGasForm
+      ? gasFormBadge.label
+      : isInvoice ? 'INVOICE' : item.type === 'quote' ? 'QUOTE' : item.status;
+
     const cardConfig = isCp12
       ? {
         icon: 'shield-checkmark-outline' as const,
@@ -544,43 +551,104 @@ export default function DocumentsHubScreen() {
       <Animated.View entering={FadeInRight.delay(Math.min(index * 50, 300)).springify()}>
         <ReanimatedSwipeable renderRightActions={renderRightActions} overshootRight={false}>
           <TouchableOpacity
-            style={[st.card, {backgroundColor: isDark ? theme.glass.bg : '#FFFFFF', borderColor: isDark ? theme.glass.border : 'transparent'}]}
+            style={[
+              st.card,
+              density === 'compact' && st.cardCompactChrome,
+              density === 'list' && st.cardListChrome,
+              {
+                // List mode draws no card, so it must not take a card
+                // background — this object is last and would otherwise
+                // override the transparent chrome above.
+                backgroundColor: density === 'list'
+                  ? 'transparent'
+                  : (isDark ? theme.glass.bg : '#FFFFFF'),
+                borderColor: isDark ? theme.glass.border : 'transparent',
+              },
+              density === 'list' && {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: isDark ? theme.surface.divider : UI.surface.divider,
+              },
+            ]}
             activeOpacity={0.7}
             onPress={() => router.push(`/(app)/documents/${item.id}` as any)}
           >
-            <View style={st.cardBody}>
-              <View style={st.cardTopRow}>
-                <View style={[st.typeIcon, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6'}]}>
-                  <Ionicons name={cardConfig.icon} size={18} color={DOCUMENTS_ICON_COLOR} />
-                </View>
-                <View style={st.cardContent}>
-                  <Text style={[st.cardAddress, {color: theme.text.title}]} numberOfLines={1}>
-                    {getSiteAddress(item) || item.customer_snapshot?.name || 'No address'}
-                  </Text>
-                  <Text style={[st.cardCustomerSub, {color: theme.text.muted}]} numberOfLines={1}>
-                    {metadataParts.join(' • ') || typeLabel}
-                  </Text>
-                </View>
-                <View style={st.cardStatusWrap}>
-                  <View style={[st.statusBadge, {backgroundColor: statusBg}]}>
-                    <Text style={[st.statusText, {color: statusTextColor}]}>
-                      {isGasForm ? gasFormBadge.label : isInvoice ? 'INVOICE' : item.type === 'quote' ? 'QUOTE' : item.status}
+            {density === 'card' ? (
+              <View style={st.cardBody}>
+                <View style={st.cardTopRow}>
+                  <View style={[st.typeIcon, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6'}]}>
+                    <Ionicons name={cardConfig.icon} size={18} color={DOCUMENTS_ICON_COLOR} />
+                  </View>
+                  <View style={st.cardContent}>
+                    <Text style={[st.cardAddress, {color: theme.text.title}]} numberOfLines={1}>
+                      {getSiteAddress(item) || item.customer_snapshot?.name || 'No address'}
+                    </Text>
+                    <Text style={[st.cardCustomerSub, {color: theme.text.muted}]} numberOfLines={1}>
+                      {metadataParts.join(' • ') || typeLabel}
                     </Text>
                   </View>
+                  <View style={st.cardStatusWrap}>
+                    <View style={[st.statusBadge, {backgroundColor: statusBg}]}>
+                      <Text style={[st.statusText, {color: statusTextColor}]}>
+                        {badgeLabel}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={[st.cardBottomRow, isDark && {borderTopColor: theme.surface.divider}]}>
+                  <Text style={[st.cardDate, {color: theme.text.muted}]}>
+                    {cardDate || '-'}
+                  </Text>
+                  {dueDate ? (
+                    <Text style={[st.cardDueDate, {color: isDark && !dueTone.urgent ? theme.text.bodyLight : dueTone.color}]}>
+                      Due {dueDate}
+                    </Text>
+                  ) : <View />}
                 </View>
               </View>
-
-              <View style={[st.cardBottomRow, isDark && {borderTopColor: theme.surface.divider}]}>
-                <Text style={[st.cardDate, {color: theme.text.muted}]}>
+            ) : density === 'compact' ? (
+              // One row, about half the height: the icon identifies the type,
+              // the badge the status, and the reference joins the address line
+              // so nothing is lost but the footer.
+              <View style={st.compactBody}>
+                <View style={[st.compactIcon, {backgroundColor: isDark ? theme.surface.elevated : '#F3F4F6'}]}>
+                  <Ionicons name={cardConfig.icon} size={15} color={DOCUMENTS_ICON_COLOR} />
+                </View>
+                <View style={st.cardContent}>
+                  <Text style={[st.compactTitle, {color: theme.text.title}]} numberOfLines={1}>
+                    {getSiteAddress(item) || item.customer_snapshot?.name || 'No address'}
+                  </Text>
+                  <Text style={[st.compactSub, {color: theme.text.muted}]} numberOfLines={1}>
+                    {[referenceText, cardDate].filter(Boolean).join(' • ')}
+                  </Text>
+                </View>
+                {dueDate ? (
+                  <Text style={[st.compactDue, {color: isDark && !dueTone.urgent ? theme.text.bodyLight : dueTone.color}]} numberOfLines={1}>
+                    {dueTone.urgent ? `Due ${dueDate}` : dueDate}
+                  </Text>
+                ) : null}
+                <View style={[st.compactBadge, {backgroundColor: statusBg}]}>
+                  <Text style={[st.compactBadgeText, {color: statusTextColor}]} numberOfLines={1}>
+                    {badgeLabel}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              // Densest: a coloured dot carries the type, leaving a single
+              // line of text. For scanning a long history quickly.
+              <View style={st.listBody}>
+                <View style={[st.listDot, {backgroundColor: statusBg}]} />
+                <Text style={[st.listTitle, {color: theme.text.title}]} numberOfLines={1}>
+                  {getSiteAddress(item) || item.customer_snapshot?.name || 'No address'}
+                </Text>
+                <Text style={[st.listMeta, {color: theme.text.muted}]} numberOfLines={1}>
+                  {referenceText || typeLabel}
+                </Text>
+                <Text style={[st.listDate, {color: theme.text.muted}]} numberOfLines={1}>
                   {cardDate || '-'}
                 </Text>
-                {dueDate ? (
-                  <Text style={[st.cardDueDate, {color: isDark && !dueTone.urgent ? theme.text.bodyLight : dueTone.color}]}>
-                    Due {dueDate}
-                  </Text>
-                ) : <View />}
               </View>
-            </View>
+            )}
           </TouchableOpacity>
         </ReanimatedSwipeable>
       </Animated.View>
@@ -739,6 +807,18 @@ export default function DocumentsHubScreen() {
                 {selectedFilters.length || 'All'}
               </Text>
             </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[st.densityButton, {backgroundColor: glassBg, borderColor: glassBorder}]}
+            activeOpacity={0.75}
+            onPress={cycleDensity}
+            accessibilityLabel={`View density: ${densityMeta.label}. Tap to change.`}
+          >
+            <Ionicons name={densityMeta.icon as any} size={17} color={theme.text.title} />
+            <Text style={[st.densityButtonText, {color: theme.text.title}]} numberOfLines={1}>
+              {densityMeta.label}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1211,6 +1291,68 @@ const st = StyleSheet.create({
   activeFilterText: {fontSize: 12, fontWeight: '600'},
 
   // Cards
+  // Compact density: one row, roughly half a card's height.
+  cardCompactChrome: {
+    borderRadius: 12,
+    marginBottom: 6,
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  compactBody: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  compactIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactTitle: {fontSize: 15, fontWeight: '700'},
+  compactSub: {fontSize: 11.5, fontWeight: '500', marginTop: 2},
+  compactDue: {fontSize: 11, fontWeight: '600', maxWidth: 86, textAlign: 'right'},
+  compactBadge: {paddingHorizontal: 7, paddingVertical: 3, borderRadius: 999, maxWidth: 84},
+  compactBadgeText: {fontSize: 9, fontWeight: '700', letterSpacing: 0.2},
+
+  // List density: a single line per document.
+  cardListChrome: {
+    borderRadius: 0,
+    marginBottom: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+    backgroundColor: 'transparent',
+  },
+  listBody: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 4,
+    paddingVertical: 11,
+  },
+  listDot: {width: 8, height: 8, borderRadius: 4},
+  listTitle: {flex: 1, fontSize: 14.5, fontWeight: '600'},
+  listMeta: {fontSize: 11.5, fontWeight: '500', maxWidth: 96, textAlign: 'right'},
+  listDate: {fontSize: 11.5, fontWeight: '500', maxWidth: 76, textAlign: 'right'},
+
+  // Density toggle in the filter row.
+  densityButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  densityButtonText: {fontSize: 12.5, fontWeight: '600'},
   card: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
