@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     if (targetUserId) {
       const { data, error: pErr } = await admin
         .from('profiles')
-        .select('id, full_name, email, role, company_id, created_at')
+        .select('id, display_name, email, role, company_id, created_at')
         .eq('id', targetUserId)
         .maybeSingle();
       if (pErr) throw new Error(pErr.message);
@@ -135,7 +135,7 @@ Deno.serve(async (req) => {
     return json({
       profile: profile ? {
         id: profile.id,
-        name: profile.full_name,
+        name: profile.display_name,
         email: profile.email,
         role: profile.role,
         company_id: companyId,

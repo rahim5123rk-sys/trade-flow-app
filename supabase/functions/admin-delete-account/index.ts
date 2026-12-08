@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
 
   const { data: profile } = await admin
     .from('profiles')
-    .select('id, full_name, role, company_id, subscription_tier')
+    .select('id, display_name, role, company_id, subscription_tier')
     .eq('id', targetUserId)
     .maybeSingle();
 
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
   const summary = {
     user_id: targetUserId,
     email: authUser.user.email,
-    name: profile?.full_name ?? null,
+    name: profile?.display_name ?? null,
     role: profile?.role ?? null,
     company_id: companyId,
     deletes_whole_company: isCompanyAdmin,

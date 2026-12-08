@@ -193,13 +193,13 @@ Deno.serve(async (req) => {
     // Trials and paid periods about to lapse — the actionable list.
     const [{ data: endingTrials }, { data: endingSubs }] = await Promise.all([
       admin.from('profiles')
-        .select('id, full_name, email, trial_ends_at')
+        .select('id, display_name, email, trial_ends_at')
         .gt('trial_ends_at', now.toISOString())
         .lt('trial_ends_at', soon)
         .order('trial_ends_at', { ascending: true })
         .limit(25),
       admin.from('profiles')
-        .select('id, full_name, email, subscription_expires_at, subscription_type')
+        .select('id, display_name, email, subscription_expires_at, subscription_type')
         .eq('subscription_tier', 'pro')
         .gt('subscription_expires_at', now.toISOString())
         .lt('subscription_expires_at', soon)
