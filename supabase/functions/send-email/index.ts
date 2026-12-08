@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { Resend } from "npm:resend@2.0.0"
+import { appCorsHeadersFor } from "../_shared/app-cors.ts"
 
 const resend = new Resend(Deno.env.get('RESEND_API_KEY'))
 
@@ -13,13 +14,12 @@ const supabaseAdmin = createClient(
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_RECIPIENTS = 5
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": Deno.env.get('SUPABASE_URL') || '*',
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-}
-
 serve(async (req) => {
+  // Per-request, because the allowed origin is echoed from the caller. The
+  // previous module-level constant pinned it to SUPABASE_URL, which no browser
+  // ever sends, so every call from the website failed its preflight.
+  const corsHeaders = appCorsHeadersFor(req)
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
       headers: corsHeaders,
