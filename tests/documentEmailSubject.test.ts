@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDocumentEmailSubject,
+  resolveDocumentPropertyLabel,
   resolveSiteAddressLabel,
+  shortenAddressLabel,
 } from '../src/utils/documentEmailSubject';
 
 // ─── Which address identifies the job ──────────────────────────────
@@ -123,4 +125,67 @@ test('whitespace in inputs is trimmed rather than rendered', () => {
     buildDocumentEmailSubject({formLabel: 'Service Record', siteAddress: '  12 Road Lane  '}),
     'Service Record for 12 Road Lane',
   );
+});
+
+// ─── The property, not the landlord ─────────────────────────────
+//
+// Reported on service records: the subject named the landlord's address as the
+// place the work happened. Gas forms never write the document row's
+// job_address column — only invoices and quotes do — so resolveSiteAddressLabel
+// fell through to customer_snapshot, which holds the landlord. CP12 looked
+// right only because the detail screen special-cased its payload, so six of
+// the seven form types were wrong.
+
+test('the payload’s property beats the landlord in the snapshot', () => {
+  const label = resolveDocumentPropertyLabel(
+    {pdfData: {propertyAddress: '8 Mill Lane, Leeds, LS1 4AB'}},
+    {customer_snapshot: {address_line_1: '22 Landlord Court', city: 'Manchester'}},
+  );
+  assert.equal(label, '8 Mill Lane');
+});
+
+test('the landlord’s address is never the subject’s property', () => {
+  // The reported fault, stated directly.
+  const label = resolveDocumentPropertyLabel(
+    {pdfData: {propertyAddress: '8 Mill Lane, Leeds, LS1 4AB'}},
+    {customer_snapshot: {address_line_1: '22 Landlord Court', city: 'Manchester'}},
+  );
+  assert.ok(!label.includes('Landlord Court'));
+});
+
+test('a terse first line is still qualified with the town', () => {
+  assert.equal(
+    resolveDocumentPropertyLabel({pdfData: {propertyAddress: 'Flat 2, 8 Mill Lane, Leeds, LS1 4AB'}}, null),
+    'Flat 2, Leeds',
+  );
+});
+
+test('no payload property falls back to the document row', () => {
+  for (const payload of [null, undefined, {}, {pdfData: {}}, {pdfData: {propertyAddress: '  '}}]) {
+    assert.equal(
+      resolveDocumentPropertyLabel(payload as never, {
+        job_address: {address_line_1: '12 Baker Street', city: 'London'},
+      }),
+      '12 Baker Street',
+    );
+  }
+});
+
+test('a subject never carries the whole joined address', () => {
+  // CP12 used to pass the full string, so its subjects ran to four segments.
+  const label = resolveDocumentPropertyLabel(
+    {pdfData: {propertyAddress: '12 Baker Street, Flat 2, London, NW1 6XE'}},
+    null,
+  );
+  assert.ok(!label.includes('NW1 6XE'), `subject label was ${label}`);
+  assert.equal(label, '12 Baker Street');
+});
+
+test('shortenAddressLabel handles the shapes forms actually produce', () => {
+  assert.equal(shortenAddressLabel('8 Mill Lane, Leeds, LS1 4AB'), '8 Mill Lane');
+  assert.equal(shortenAddressLabel('8 Mill Lane'), '8 Mill Lane');
+  assert.equal(shortenAddressLabel('Unit 5, Leeds'), 'Unit 5, Leeds');
+  assert.equal(shortenAddressLabel(''), '');
+  assert.equal(shortenAddressLabel(null), '');
+  assert.equal(shortenAddressLabel('  ,  ,  '), '');
 });

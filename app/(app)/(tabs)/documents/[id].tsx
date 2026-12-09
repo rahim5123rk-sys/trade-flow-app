@@ -42,7 +42,7 @@ import {generateDocument, generateDocumentBase64, generateDocumentUrl} from '../
 import type {BreakdownReportLockedPayload} from '../../../../src/services/breakdownReportPdfGenerator';
 import type {CommissioningLockedPayload} from '../../../../src/services/commissioningPdfGenerator';
 import type {CP12LockedPayload} from '../../../../src/services/cp12PdfGenerator';
-import {buildDocumentEmailSubject, resolveSiteAddressLabel} from '../../../../src/utils/documentEmailSubject';
+import {buildDocumentEmailSubject, resolveDocumentPropertyLabel, resolveSiteAddressLabel} from '../../../../src/utils/documentEmailSubject';
 import type {DecommissioningLockedPayload} from '../../../../src/services/decommissioningPdfGenerator';
 import {duplicateDocument, editDocument, formatDisplayDate} from '../../../../src/services/documentActions';
 import {cancelInvoiceOverdueReminder} from '../../../../src/services/notifications';
@@ -488,8 +488,10 @@ export default function DocumentDetailScreen() {
       reference: doc.reference || `#${String(doc.number).padStart(4, '0')}`,
       // CP12 carries the property on its locked payload; others resolve it
       // from the document's job address.
-      siteAddress: (cp12P?.pdfData.propertyAddress || '').trim()
-        || resolveSiteAddressLabel(doc as any),
+      // Any gas form's payload, not just CP12's. Gas forms never write the
+      // row's job_address, so falling through to the snapshot named the
+      // landlord's address as the place the work happened.
+      siteAddress: resolveDocumentPropertyLabel(payload as any, doc as any),
       customerName: doc.customer_snapshot?.name || '',
       includeReference: isAccountingDoc,
     });
@@ -540,7 +542,8 @@ export default function DocumentDetailScreen() {
       await sendCp12CertificateEmail({
         to: recipients,
         certRef: doc.reference || cp12P?.pdfData.certRef || `#${String(doc.number).padStart(4, '0')}`,
-        propertyAddress: cp12P?.pdfData.propertyAddress || doc.customer_snapshot?.address || '',
+        propertyAddress: (lockedPayload as any)?.pdfData?.propertyAddress
+          || doc.customer_snapshot?.address || '',
         inspectionDate: cp12P?.pdfData.inspectionDate || formatDisplayDate(doc.date),
         nextDueDate: cp12P?.pdfData.nextDueDate || (doc.expiry_date ? formatDisplayDate(doc.expiry_date) : ''),
         landlordName: cp12P?.pdfData.landlordName || doc.customer_snapshot?.name || '',

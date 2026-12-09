@@ -1,9 +1,10 @@
 import { supabase } from '../config/supabase';
+import { buildDocumentEmailSubject, shortenAddressLabel } from '../utils/documentEmailSubject';
+import { sanitizeRecipients } from '../utils/emailRecipients';
 import { escapeHtml } from '../utils/escapeHtml';
 import { cachedQuery } from '../utils/queryCache';
 import { getSignedUrl } from './storage';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Generate a secure quote response token and return the URL for email.
@@ -40,10 +41,9 @@ export async function createQuoteResponseToken(documentId: string): Promise<stri
   return `https://gaspilotapp.com/quote-response?token=${token}`;
 }
 
-// Moved to src/utils/emailRecipients.ts so the recipient rules can be tested
-// without loading this module's Supabase and storage imports. Re-exported so
-// every existing importer keeps working unchanged.
-import {sanitizeRecipients} from '../utils/emailRecipients';
+// sanitizeRecipients lives in src/utils/emailRecipients.ts so the recipient
+// rules can be tested without loading this module's Supabase and storage
+// imports. Re-exported so every existing importer keeps working unchanged.
 export {sanitizeRecipients};
 
 interface SendCp12CertificateArgs {
@@ -361,7 +361,19 @@ export async function sendCp12CertificateEmail({
   }
 
   const label = formLabel || 'Gas Safety Certificate';
-  const subject = (subjectOverride || '').trim() || `${label} ${certRef}`;
+  // Without an override, lead with the property rather than the reference.
+  //
+  // The review-and-sign screens do not pass a subject, so every certificate
+  // sent straight after signing went out as a bare "Service Record REF-0003".
+  // A landlord with ten properties cannot tell which one that is, which is the
+  // whole reason buildDocumentEmailSubject exists — the detail screen used it
+  // and this path never did.
+  const subject = (subjectOverride || '').trim() || buildDocumentEmailSubject({
+    formLabel: label,
+    reference: certRef,
+    siteAddress: shortenAddressLabel(propertyAddress),
+    customerName: landlordName,
+  });
 
   const html = buildBrandedEmail({
     logoUrl: companyCtx?.logoUrl || '',
