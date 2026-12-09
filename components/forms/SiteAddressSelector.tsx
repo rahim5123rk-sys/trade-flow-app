@@ -165,9 +165,21 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
         {/* Offered before the fields rather than after them: deciding to reuse
             the landlord's address is only useful before you have typed one. */}
         {customerAddress && addressMode === 'new' && (
-          <TouchableOpacity style={styles.copyBtn} onPress={handleUseCustomerAddress} activeOpacity={0.75}>
-            <Ionicons name="copy-outline" size={14} color={theme.brand.primary} />
-            <Text style={[styles.copyText, {color: theme.brand.primary}]}>Same as landlord / customer address</Text>
+          <TouchableOpacity
+            style={[
+              styles.copyBtn,
+              {
+                borderColor: theme.brand.primary,
+                backgroundColor: isDark ? `${theme.brand.primary}14` : 'rgba(29,78,216,0.05)',
+              },
+            ]}
+            onPress={handleUseCustomerAddress}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="copy-outline" size={16} color={theme.brand.primary} />
+            <Text style={[styles.copyText, {color: theme.brand.primary}]}>
+              Same as landlord address
+            </Text>
           </TouchableOpacity>
         )}
 
@@ -343,8 +355,22 @@ const styles = StyleSheet.create({
   addressHeading: {fontSize: 15, fontWeight: '700', marginTop: 8, marginBottom: 4},
   helpText: {fontSize: 13, marginBottom: 12},
   row: {flexDirection: 'row', gap: 12},
-  copyBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, alignSelf: 'flex-start'},
-  copyText: {fontSize: 13, fontWeight: '700'},
+  // A bordered full-width row, because this used to be a bare icon and 13px
+  // label sitting flush against the fields with 4px above it — indistinguishable
+  // from the body text around it, and the first decision in this section.
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    marginBottom: 18,
+  },
+  copyText: {fontSize: 14, fontWeight: '700'},
   preview: {
     marginTop: 12,
     borderRadius: 12,

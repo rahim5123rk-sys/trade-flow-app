@@ -26,7 +26,7 @@ import {
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
-import Onboarding, {OnboardingTip} from '../../../components/Onboarding';
+import Onboarding, {OnboardingTip, resetAllOnboarding} from '../../../components/Onboarding';
 import ProPaywallModal from '../../../components/ProPaywallModal';
 import {Colors, UI} from '../../../constants/theme';
 import {supabase} from '../../../src/config/supabase';
@@ -523,6 +523,31 @@ export default function SettingsScreen() {
       {text: 'Cancel', style: 'cancel'},
       {text: 'Sign Out', style: 'destructive', onPress: async () => {await signOut(); router.replace('/(auth)/login');}},
     ]);
+  };
+
+  /**
+   * Show the walkthrough again.
+   *
+   * The tour's own closing step has always said "head to Settings and tap
+   * Replay tour", and resetAllOnboarding has always been exported — but
+   * nothing ever called it, so the button it pointed at did not exist and a
+   * tour could only ever be seen once per install.
+   */
+  const handleReplayTour = () => {
+    Alert.alert(
+      'Replay the tutorial?',
+      'The walkthrough will show again on the home screen and here in Settings.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Replay',
+          onPress: async () => {
+            await resetAllOnboarding();
+            router.replace('/(app)/dashboard' as any);
+          },
+        },
+      ],
+    );
   };
 
   const handleCallSupport = () => {
@@ -1232,6 +1257,13 @@ export default function SettingsScreen() {
         {/* --- Support --- */}
         <SectionHeader title="Support" />
         <View style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
+          <SettingRow
+            icon="school-outline"
+            label="Replay Tutorial"
+            value="Show the walkthrough again"
+            onPress={handleReplayTour}
+          />
+          <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
           <SettingRow icon="call-outline" label="Call Support" value="074804561846" onPress={handleCallSupport} />
           <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
           <SettingRow icon="mail-outline" label="Email Support" value="blueflameworc@gmail.com" onPress={handleEmailSupport} />

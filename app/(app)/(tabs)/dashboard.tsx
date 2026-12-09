@@ -48,6 +48,8 @@ import {ThemeTokens, useAppTheme} from '../../../src/context/ThemeContext';
 import {Document} from '../../../src/types';
 import {formatRelativeDateLabel} from '../../../src/utils/dates';
 import {withQueryTimeout} from '../../../src/utils/withTimeout';
+import {recentFormTypes} from '../../../src/utils/recentForms';
+import {FormDefinition} from '../../../src/types/forms';
 
 // ─── Dashboard Onboarding Tips ─────────────
 const ADMIN_TIPS: OnboardingTip[] = [
@@ -625,6 +627,7 @@ export default function DashboardScreen() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [recentForms, setRecentForms] = useState<FormDefinition[]>([]);
   const [pendingJobs, setPendingJobs] = useState<{jobId: string; jobTitle: string; address: string}[]>([]);
   const [acceptJobId, setAcceptJobId] = useState<string | null>(null);
   const [rescheduleJob, setRescheduleJob] = useState<DashboardJob | null>(null);
@@ -727,6 +730,18 @@ export default function DashboardScreen() {
         .not('expiry_date', 'is', null)
         .order('expiry_date', {ascending: true})
         .limit(24);
+
+      // What this engineer actually issues, for the quick-actions row. A
+      // separate query because the one above filters to documents that expire
+      // and orders by expiry date, which says nothing about what was made
+      // most recently.
+      supabase
+        .from('documents')
+        .select('type, created_at')
+        .eq('company_id', userProfile.company_id)
+        .order('created_at', {ascending: false})
+        .limit(20)
+        .then(({data}) => setRecentForms(recentFormTypes(data)));
 
       const results = await withQueryTimeout(Promise.all([
         query,
@@ -992,6 +1007,22 @@ export default function DashboardScreen() {
             <Text style={[s.sectionLabel, {color: theme.text.title}]}>Quick Actions</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
               <QuickAction icon="add-circle" label="New Job" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/jobs/create' as any)} delay={100} isDark={isDark} theme={theme} />
+              {/* What you last issued, ahead of the generic picker: for most
+                  engineers this is the same one or two forms every day, and
+                  reaching them through the hub is two taps for no reason. */}
+              {recentForms.map((form, i) => (
+                <QuickAction
+                  key={form.type}
+                  icon={form.icon as any}
+                  label={form.shortLabel}
+                  backgroundColor="#FFFFFF"
+                  iconColor="#111111"
+                  onPress={() => router.push(form.route as any)}
+                  delay={120 + i * 20}
+                  isDark={isDark}
+                  theme={theme}
+                />
+              ))}
               <QuickAction icon="shield-checkmark" label="Certificates" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/forms' as any)} delay={120} isDark={isDark} theme={theme} />
               <QuickAction icon="receipt" label="Invoice" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/invoice' as any)} delay={140} isDark={isDark} theme={theme} />
               <QuickAction icon="document-text" label="Quote" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/quote' as any)} delay={160} isDark={isDark} theme={theme} />

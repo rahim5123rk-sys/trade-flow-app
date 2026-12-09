@@ -165,7 +165,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color="#059669" />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{srPayload.engineer.name || 'Not specified'}</Text>
             </View>
           </View>
@@ -176,7 +176,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color={UI.status.pending} />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <View>
                 <Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text>
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{srPayload.pdfData.customerName || '\u2014'}</Text>
@@ -184,7 +184,7 @@ export default function GasFormDetails({
             </View>
             <View style={styles.divider} />
             <View style={styles.detailRow}>
-              <Ionicons name="home-outline" size={16} color={UI.status.inProgress} />
+              <Ionicons name="home-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{srPayload.pdfData.propertyAddress || 'No address'}</Text>
             </View>
           </View>
@@ -196,14 +196,14 @@ export default function GasFormDetails({
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.dateRow}>
               <View style={styles.dateItem}>
-                <Ionicons name="calendar" size={18} color="#059669" />
+                <Ionicons name="calendar" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Service Date</Text>
                   <Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{srPayload.pdfData.serviceDate}</Text>
                 </View>
               </View>
               <View style={styles.dateItem}>
-                <Ionicons name="alarm" size={18} color={UI.status.pending} />
+                <Ionicons name="alarm" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Next Inspection</Text>
                   <Text style={[styles.dateValue, {color: UI.status.pending}]}>{srPayload.pdfData.nextInspectionDate || '\u2014'}</Text>
@@ -244,7 +244,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color="#7C3AED" />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{commissioningPayload.engineer.name || 'Not specified'}</Text>
             </View>
           </View>
@@ -254,7 +254,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color={UI.status.pending} />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <View>
                 <Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text>
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{commissioningPayload.pdfData.customerName || '\u2014'}</Text>
@@ -262,7 +262,7 @@ export default function GasFormDetails({
             </View>
             <View style={styles.divider} />
             <View style={styles.detailRow}>
-              <Ionicons name="home-outline" size={16} color={UI.status.inProgress} />
+              <Ionicons name="home-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{commissioningPayload.pdfData.propertyAddress || 'No address'}</Text>
             </View>
           </View>
@@ -274,14 +274,14 @@ export default function GasFormDetails({
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.dateRow}>
               <View style={styles.dateItem}>
-                <Ionicons name="calendar" size={18} color="#7C3AED" />
+                <Ionicons name="calendar" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Commissioned</Text>
                   <Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{commissioningPayload.pdfData.commissioningDate}</Text>
                 </View>
               </View>
               <View style={styles.dateItem}>
-                <Ionicons name="alarm" size={18} color={UI.status.pending} />
+                <Ionicons name="alarm" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Next Service</Text>
                   <Text style={[styles.dateValue, {color: UI.status.pending}]}>{commissioningPayload.pdfData.nextServiceDate || '\u2014'}</Text>
@@ -304,7 +304,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color="#64748B" />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{decommissioningPayload.engineer.name || 'Not specified'}</Text>
             </View>
           </View>
@@ -314,7 +314,7 @@ export default function GasFormDetails({
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text>
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.detailRow}>
-              <Ionicons name="person-outline" size={16} color={UI.status.pending} />
+              <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <View>
                 <Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text>
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{decommissioningPayload.pdfData.customerName || '\u2014'}</Text>
@@ -322,7 +322,7 @@ export default function GasFormDetails({
             </View>
             <View style={styles.divider} />
             <View style={styles.detailRow}>
-              <Ionicons name="home-outline" size={16} color={UI.status.inProgress} />
+              <Ionicons name="home-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{decommissioningPayload.pdfData.propertyAddress || 'No address'}</Text>
             </View>
           </View>
@@ -334,7 +334,7 @@ export default function GasFormDetails({
           <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
             <View style={styles.dateRow}>
               <View style={styles.dateItem}>
-                <Ionicons name="calendar" size={18} color="#64748B" />
+                <Ionicons name="calendar" size={18} color={DS.iconNeutral} />
                 <View>
                   <Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Date</Text>
                   <Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{decommissioningPayload.pdfData.decommissionDate}</Text>
@@ -356,8 +356,8 @@ export default function GasFormDetails({
   if (isWarningNotice && warningNoticePayload) {
     return (
       <Animated.View entering={FadeInDown.delay(100).springify()}>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color="#DC2626" /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.engineer.name || 'Not specified'}</Text></View>{warningNoticePayload.engineer.gasSafeNumber ? <View style={styles.detailRow}><Ionicons name="shield-outline" size={16} color={UI.status.complete} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {warningNoticePayload.engineer.gasSafeNumber}</Text></View> : null}</View></View>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={UI.status.pending} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={UI.status.inProgress} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.engineer.name || 'Not specified'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
         <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Hazard</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Classification</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.appliances[0]?.warningClassification || '\u2014'}</Text><View style={styles.divider} /><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Unsafe Situation</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.appliances[0]?.unsafeSituation || '\u2014'}</Text><View style={styles.divider} /><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Actions Taken</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{warningNoticePayload.pdfData.appliances[0]?.actionsTaken || '\u2014'}</Text><View style={styles.divider} /><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Outcome / advice notes</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{combineNotes(warningNoticePayload.pdfData.finalInfo.engineerOpinion, warningNoticePayload.pdfData.finalInfo.furtherActionRequired ? `Further action required:\n${warningNoticePayload.pdfData.finalInfo.furtherActionRequired}` : '', warningNoticePayload.pdfData.appliances[0]?.engineerNotes ? `Engineer notes:\n${warningNoticePayload.pdfData.appliances[0].engineerNotes}` : '') || '\u2014'}</Text></View></View>
       </Animated.View>
     );
@@ -366,8 +366,8 @@ export default function GasFormDetails({
   if (isBreakdown && breakdownPayload) {
     return (
       <Animated.View entering={FadeInDown.delay(100).springify()}>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color="#D97706" /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.engineer.name || 'Not specified'}</Text></View>{breakdownPayload.engineer.gasSafeNumber ? <View style={styles.detailRow}><Ionicons name="shield-outline" size={16} color={UI.status.complete} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {breakdownPayload.engineer.gasSafeNumber}</Text></View> : null}</View></View>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={UI.status.pending} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={UI.status.inProgress} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.engineer.name || 'Not specified'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{breakdownPayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
         <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Breakdown</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Diagnosis / outcome</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{combineNotes(breakdownPayload.pdfData.finalInfo.repairOutcome, breakdownPayload.pdfData.finalInfo.faultFound ? `Fault found:\n${breakdownPayload.pdfData.finalInfo.faultFound}` : '', breakdownPayload.pdfData.finalInfo.furtherWorkRequired ? `Further work required:\n${breakdownPayload.pdfData.finalInfo.furtherWorkRequired}` : '') || '\u2014'}</Text></View></View>
       </Animated.View>
     );
@@ -376,9 +376,9 @@ export default function GasFormDetails({
   if (isInstallation && installationPayload) {
     return (
       <Animated.View entering={FadeInDown.delay(100).springify()}>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color="#0284C7" /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.engineer.name || 'Not specified'}</Text></View>{installationPayload.engineer.gasSafeNumber ? <View style={styles.detailRow}><Ionicons name="shield-outline" size={16} color={UI.status.complete} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {installationPayload.engineer.gasSafeNumber}</Text></View> : null}</View></View>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={UI.status.pending} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={UI.status.inProgress} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
-        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Installation</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.dateRow}><View style={styles.dateItem}><Ionicons name="calendar" size={18} color="#0284C7" /><View><Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Installed</Text><Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.installationDate}</Text></View></View><View style={styles.dateItem}><Ionicons name="alarm" size={18} color={UI.status.pending} /><View><Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Next Service</Text><Text style={[styles.dateValue, {color: UI.status.pending}]}>{installationPayload.pdfData.nextServiceDate || '\u2014'}</Text></View></View></View><View style={styles.divider} /><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Outcome</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{combineNotes(installationPayload.pdfData.finalInfo.installationOutcome, installationPayload.pdfData.finalInfo.furtherWorkRequired ? `Further work required:\n${installationPayload.pdfData.finalInfo.furtherWorkRequired}` : '') || '\u2014'}</Text></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Engineer</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.engineer.name || 'Not specified'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Customer & Property</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.detailRow}><Ionicons name="person-outline" size={16} color={DS.iconNeutral} /><View><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Customer</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.customerName || '\u2014'}</Text></View></View><View style={styles.divider} /><View style={styles.detailRow}><Ionicons name="home-outline" size={16} color={DS.iconNeutral} /><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.propertyAddress || 'No address'}</Text></View></View></View>
+        <View style={styles.section}><Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Installation</Text><View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}><View style={styles.dateRow}><View style={styles.dateItem}><Ionicons name="calendar" size={18} color={DS.iconNeutral} /><View><Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Installed</Text><Text style={[styles.dateValue, isDark && {color: theme.text.title}]}>{installationPayload.pdfData.installationDate}</Text></View></View><View style={styles.dateItem}><Ionicons name="alarm" size={18} color={DS.iconNeutral} /><View><Text style={[styles.dateLabel, isDark && {color: theme.text.muted}]}>Next Service</Text><Text style={[styles.dateValue, {color: UI.status.pending}]}>{installationPayload.pdfData.nextServiceDate || '\u2014'}</Text></View></View></View><View style={styles.divider} /><Text style={[styles.detailLabel, isDark && {color: theme.text.muted}]}>Outcome</Text><Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{combineNotes(installationPayload.pdfData.finalInfo.installationOutcome, installationPayload.pdfData.finalInfo.furtherWorkRequired ? `Further work required:\n${installationPayload.pdfData.finalInfo.furtherWorkRequired}` : '') || '\u2014'}</Text></View></View>
       </Animated.View>
     );
   }
