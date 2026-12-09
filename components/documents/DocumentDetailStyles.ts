@@ -42,19 +42,6 @@ export const styles = StyleSheet.create({
   divider: {height: 1, backgroundColor: UI.surface.elevated, marginVertical: 8},
 
   // Appliance rows (CP12)
-  applianceRow: {flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8},
-  applianceNum: {
-    width: 28, height: 28, borderRadius: 8,
-    backgroundColor: UI.surface.primaryLight, justifyContent: 'center', alignItems: 'center',
-  },
-  applianceNumText: {fontSize: 12, fontWeight: '700', color: UI.brand.primary},
-  applianceName: {fontSize: 14, fontWeight: '600', color: Colors.text},
-  applianceLocation: {fontSize: 12, color: UI.text.muted, marginTop: 1},
-  safetyBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
-  },
-  safetyText: {fontSize: 11, fontWeight: '700'},
 
   // Date row (CP12)
   dateRow: {flexDirection: 'row', gap: 16},

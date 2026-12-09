@@ -48,34 +48,47 @@ import {switchColors} from '../../../src/utils/switchColors';
 const SETTINGS_TIPS: OnboardingTip[] = [
   {
     title: 'Settings & Profile',
-    description: 'Manage your company info, signature, invoice defaults and account preferences here.',
+    description: 'Your company info, Gas Safe details, signature and invoice defaults all live here.',
     icon: 'settings-outline',
     position: 'center',
     arrowDirection: 'none',
     accent: '#1D4ED8',
   },
   {
+    // The first thing a new engineer must do, and nothing they produce is
+    // valid without it, so it leads.
+    title: 'Add your Gas Safe details first',
+    description: 'Open User Details and enter your name, Gas Safe registration number, licence and OFTEC number. These print on every certificate you issue, so fill them in before your first job.',
+    icon: 'shield-checkmark-outline',
+    position: 'center',
+    arrowDirection: 'none',
+    accent: '#B42318',
+    hint: 'Details → User Details, at the top of this screen.',
+  },
+  {
     title: 'Company Details',
-    description: 'Add your company name, address, phone and email. These appear on your invoices and quotes.',
+    description: 'Open Company Details to add your company name, address, phone and email. These appear on your invoices and quotes.',
     icon: 'business-outline',
-    position: 'top',
-    arrowDirection: 'down',
+    // No arrow: this is a row in a scrolling list, so there is no fixed place
+    // on screen to point at. The row is named instead.
+    position: 'center',
+    arrowDirection: 'none',
     accent: '#7C3AED',
   },
   {
     title: 'Your Signature',
-    description: 'Draw your signature once and it will be used on all your documents automatically.',
+    description: 'Under My Signature, draw your signature once and it goes on all your documents automatically.',
     icon: 'create-outline',
     position: 'center',
-    arrowDirection: 'down',
+    arrowDirection: 'none',
     accent: '#059669',
   },
   {
     title: 'Invoice Defaults',
-    description: 'Set your default payment terms, bank details and footer notes so every invoice is ready to send.',
+    description: 'Set your payment terms and bank details under Invoice Defaults, so every invoice is ready to send.',
     icon: 'receipt-outline',
     position: 'center',
-    arrowDirection: 'down',
+    arrowDirection: 'none',
     accent: '#D97706',
   },
 ];

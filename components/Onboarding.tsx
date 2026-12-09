@@ -6,7 +6,6 @@
 
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -47,6 +46,18 @@ export interface OnboardingTip {
   position?: 'top' | 'center' | 'bottom';
   /** Where the arrow points relative to the card */
   arrowDirection?: 'up' | 'down' | 'none';
+  /**
+   * Which part of the screen the arrow sits over.
+   *
+   * An arrow was previously always centred, so every one of them pointed at
+   * the middle of the screen whatever it was describing — a gear icon in the
+   * top-right got an arrow aimed at empty space. Use this only when the thing
+   * being pointed at is at a fixed position: a header button, a tab bar item,
+   * a row of quick actions. For anything inside a scrolling list there is no
+   * honest place to put an arrow, so use arrowDirection: 'none' and name the
+   * row in the description instead.
+   */
+  arrowAlign?: 'left' | 'center' | 'right';
   /** Accent colour for the icon ring */
   accent?: string;
   /** Optional animated demo shown above the title */
@@ -77,7 +88,15 @@ export const resetAllOnboarding = async () => {
 };
 
 // ─── Big animated arrow that points at a target ─
-const BigArrow = ({ direction, accent }: { direction: string; accent: string }) => {
+const BigArrow = ({
+  direction,
+  accent,
+  align = 'center',
+}: {
+  direction: string;
+  accent: string;
+  align?: 'left' | 'center' | 'right';
+}) => {
   const offset = useSharedValue(0);
 
   useEffect(() => {
@@ -102,7 +121,14 @@ const BigArrow = ({ direction, accent }: { direction: string; accent: string }) 
   return (
     <Animated.View
       entering={FadeIn.delay(150).duration(250)}
-      style={[bigArrowStyles.wrap, isUp ? { marginBottom: 12 } : { marginTop: 12 }, animatedStyle]}
+      style={[
+        bigArrowStyles.wrap,
+        align === 'left' ? bigArrowStyles.left
+          : align === 'right' ? bigArrowStyles.right
+          : bigArrowStyles.center,
+        isUp ? { marginBottom: 12 } : { marginTop: 12 },
+        animatedStyle,
+      ]}
     >
       <Ionicons
         name={isUp ? 'arrow-up' : 'arrow-down'}
@@ -117,6 +143,11 @@ const bigArrowStyles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
   },
+  // Inset from the edge by roughly half a header button, so the arrow sits
+  // under the thing it is pointing at rather than in the corner.
+  left: { alignSelf: 'flex-start', marginLeft: 28 },
+  center: { alignSelf: 'center' },
+  right: { alignSelf: 'flex-end', marginRight: 28 },
 });
 
 // ─── Animated swipe / tap demo ─────────────
@@ -427,18 +458,20 @@ export default function Onboarding({ screenKey, tips, onComplete }: OnboardingPr
   return (
     <Modal transparent animationType="fade" visible={visible} statusBarTranslucent>
       <View style={[s.backdrop, { justifyContent, paddingTop, paddingBottom }]}>
-        {/* Premium frosted backdrop on iOS, scrim on Android. */}
-        {Platform.OS === 'ios' ? (
-          <BlurView
-            tint={isDark ? 'dark' : 'systemThinMaterialLight'}
-            intensity={45}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
-        )}
+        {/* A light scrim, and deliberately not a blur.
+            A frosted backdrop looks good in isolation and defeats the entire
+            purpose of a tour: the arrows point at the screen behind, and that
+            screen was blurred out of legibility, so the one thing a tip is
+            trying to show you was the one thing you could not see. Dim enough
+            to lift the card forward, clear enough to read what it is about. */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: isDark ? 'rgba(0,0,0,0.42)' : 'rgba(15,23,42,0.22)' },
+          ]}
+        />
         {/* Big floating arrow above card */}
-        {arrow === 'up' && <BigArrow direction="up" accent={accent} />}
+        {arrow === 'up' && <BigArrow direction="up" accent={accent} align={tip.arrowAlign} />}
 
         {/* Tip Card */}
         <Animated.View
@@ -528,7 +561,7 @@ export default function Onboarding({ screenKey, tips, onComplete }: OnboardingPr
         </Animated.View>
 
         {/* Big floating arrow below card */}
-        {arrow === 'down' && <BigArrow direction="down" accent={accent} />}
+        {arrow === 'down' && <BigArrow direction="down" accent={accent} align={tip.arrowAlign} />}
       </View>
     </Modal>
   );

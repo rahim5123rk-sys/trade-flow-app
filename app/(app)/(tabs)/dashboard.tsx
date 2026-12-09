@@ -92,7 +92,9 @@ const ADMIN_TIPS: OnboardingTip[] = [
     description: 'Drag the screen down with your finger to reload the latest jobs and revenue figures.',
     icon: 'refresh-outline',
     position: 'top',
-    arrowDirection: 'up',
+    // No arrow: an up arrow above a card already at the top of the screen
+    // points at the status bar. The pull-down animation shows the gesture.
+    arrowDirection: 'none',
     accent: '#0284C7',
     demo: 'pull-down',
   },
@@ -106,19 +108,23 @@ const ADMIN_TIPS: OnboardingTip[] = [
   },
   {
     title: 'Your settings',
-    description: 'Tap your name or avatar in the top corner to change your company details, signature and invoice info.',
+    description: 'Tap your avatar in the top right to add your Gas Safe details, company info and signature.',
     icon: 'settings-outline',
+    // The avatar is top-right, so the arrow goes top-right. Centred, it
+    // pointed up at the middle of the screen, which is what made it look
+    // broken.
     position: 'top',
     arrowDirection: 'up',
+    arrowAlign: 'right',
     accent: '#64748B',
   },
   {
-    title: "You're all set",
-    description: 'That\'s the tour. If you ever want to see it again, head to Settings and tap Replay tour.',
-    icon: 'checkmark-circle-outline',
+    title: 'One thing before your first job',
+    description: 'Open Settings → User Details and add your Gas Safe registration number, licence and OFTEC details. They print on every certificate, so fill them in now. Replay this tour any time from Settings.',
+    icon: 'shield-checkmark-outline',
     position: 'center',
     arrowDirection: 'none',
-    accent: '#10B981',
+    accent: '#B42318',
   },
 ];
 
@@ -154,7 +160,9 @@ const WORKER_TIPS: OnboardingTip[] = [
     title: 'Quick Actions',
     description: 'Need to fill in a Gas Safety certificate or check your tools? The big buttons up top get you there in one tap.',
     icon: 'flash-outline',
-    position: 'top',
+    // Card at the bottom so it is not sitting on top of the buttons it is
+    // describing, with the arrow pointing back up at them.
+    position: 'bottom',
     arrowDirection: 'up',
     accent: '#7C3AED',
   },
@@ -163,7 +171,9 @@ const WORKER_TIPS: OnboardingTip[] = [
     description: 'Pull the screen down with your finger to load any new jobs the office has just sent you.',
     icon: 'refresh-outline',
     position: 'top',
-    arrowDirection: 'up',
+    // No arrow: an up arrow above a card already at the top of the screen
+    // points at the status bar. The pull-down animation shows the gesture.
+    arrowDirection: 'none',
     accent: '#0284C7',
     demo: 'pull-down',
   },

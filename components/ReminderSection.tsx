@@ -2,6 +2,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
+  Switch,
   StyleSheet,
   Text,
   TextInput,
@@ -10,7 +11,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../src/context/AuthContext';
 import { useAppTheme } from '../src/context/ThemeContext';
-import {switchTrackColors} from '../src/utils/switchPalette';
+import {switchColors} from '../src/utils/switchColors';
 
 interface Props {
   enabled: boolean;
@@ -65,14 +66,16 @@ export default function ReminderSection({ enabled, onToggle, savedEmails, onOneT
             </Text>
           </View>
         </View>
-        {/* Simple toggle indicator */}
-        {/* Not a <Switch>, so it missed the switch colour fix and kept the
-            original fault: theme.brand.primary is white in the dark theme, so
-            "on" was a white track under a white thumb. Same palette as every
-            real Switch now. */}
-        <View style={[styles.toggle, { backgroundColor: switchTrackColors(isDark).trackColor[enabled ? 'true' : 'false'] }]}>
-          <View style={[styles.toggleThumb, { transform: [{ translateX: enabled ? 18 : 2 }] }]} />
-        </View>
+        {/* A real Switch, like every other toggle in the app.
+            This was a hand-drawn View pair, which is why it both looked
+            different from the rest of the UI and missed the switch colour fix:
+            it used theme.brand.primary for "on", and the dark theme defines
+            that as white, so a white track sat under a white thumb. */}
+        <Switch
+          value={enabled}
+          onValueChange={onToggle}
+          {...switchColors(isDark)}
+        />
       </TouchableOpacity>
 
       {enabled && (
@@ -130,8 +133,6 @@ const styles = StyleSheet.create({
   toggleLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   toggleLabel: { fontSize: 15, fontWeight: '700' },
   toggleSub: { fontSize: 12, marginTop: 1 },
-  toggle: { width: 42, height: 24, borderRadius: 12, justifyContent: 'center' },
-  toggleThumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   divider: { height: 1, marginVertical: 12 },
   emailRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   emailText: { fontSize: 13, flex: 1 },

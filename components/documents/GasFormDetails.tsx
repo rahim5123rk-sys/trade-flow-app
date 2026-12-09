@@ -80,12 +80,6 @@ export default function GasFormDetails({
               <Ionicons name="person-outline" size={16} color={DS.iconNeutral} />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.engineer.name || 'Not specified'}</Text>
             </View>
-            {cp12Payload.engineer.gasSafeNumber ? (
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-outline" size={16} color={DS.iconNeutral} />
-                <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {cp12Payload.engineer.gasSafeNumber}</Text>
-              </View>
-            ) : null}
           </View>
         </View>
 
@@ -112,40 +106,6 @@ export default function GasFormDetails({
                 <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{cp12Payload.pdfData.tenantName || '\u2014'}</Text>
               </View>
             </View>
-          </View>
-        </View>
-
-        {/* Appliances summary */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Appliances ({cp12Payload.pdfData.appliances.length})</Text>
-          <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-            {cp12Payload.pdfData.appliances.map((app, i) => (
-              <View key={i} style={[styles.applianceRow, i > 0 && {borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated, paddingTop: 10}]}>
-                <View style={styles.applianceNum}>
-                  <Text style={styles.applianceNumText}>{i + 1}</Text>
-                </View>
-                <View style={{flex: 1}}>
-                  <Text style={[styles.applianceName, isDark && {color: theme.text.title}]}>{app.make} {app.model}</Text>
-                  <Text style={[styles.applianceLocation, isDark && {color: theme.text.muted}]}>{app.location} {'\u2022'} {app.type}</Text>
-                </View>
-                <View style={[
-                  styles.safetyBadge,
-                  {backgroundColor: app.applianceSafeToUse === 'Yes' ? '#F0FDF4' : app.applianceSafeToUse === 'No' ? '#FEF2F2' : UI.surface.elevated}
-                ]}>
-                  <Ionicons
-                    name={app.applianceSafeToUse === 'Yes' ? 'checkmark-circle' : app.applianceSafeToUse === 'No' ? 'close-circle' : 'help-circle'}
-                    size={14}
-                    color={app.applianceSafeToUse === 'Yes' ? '#15803d' : app.applianceSafeToUse === 'No' ? UI.brand.danger : UI.text.muted}
-                  />
-                  <Text style={[
-                    styles.safetyText,
-                    {color: app.applianceSafeToUse === 'Yes' ? '#15803d' : app.applianceSafeToUse === 'No' ? UI.brand.danger : UI.text.muted}
-                  ]}>
-                    {app.applianceSafeToUse === 'Yes' ? 'Safe' : app.applianceSafeToUse === 'No' ? 'Unsafe' : 'N/A'}
-                  </Text>
-                </View>
-              </View>
-            ))}
           </View>
         </View>
 
@@ -208,12 +168,6 @@ export default function GasFormDetails({
               <Ionicons name="person-outline" size={16} color="#059669" />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{srPayload.engineer.name || 'Not specified'}</Text>
             </View>
-            {srPayload.engineer.gasSafeNumber ? (
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-outline" size={16} color={UI.status.complete} />
-                <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {srPayload.engineer.gasSafeNumber}</Text>
-              </View>
-            ) : null}
           </View>
         </View>
 
@@ -235,42 +189,6 @@ export default function GasFormDetails({
             </View>
           </View>
         </View>
-
-        {/* Appliance summary */}
-        {srPayload.pdfData.appliances.length > 0 && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Appliance</Text>
-            <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-              {srPayload.pdfData.appliances.map((app, i) => (
-                <View key={i} style={[styles.applianceRow, i > 0 && {borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated, paddingTop: 10}]}>
-                  <View style={styles.applianceNum}>
-                    <Text style={styles.applianceNumText}>{i + 1}</Text>
-                  </View>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.applianceName, isDark && {color: theme.text.title}]}>{app.make} {app.model}</Text>
-                    <Text style={[styles.applianceLocation, isDark && {color: theme.text.muted}]}>{app.location} {'\u2022'} {app.category}</Text>
-                  </View>
-                  <View style={[
-                    styles.safetyBadge,
-                    {backgroundColor: app.applianceCondition === 'Safe' ? '#F0FDF4' : app.applianceCondition === 'Unsafe' ? '#FEF2F2' : UI.surface.elevated}
-                  ]}>
-                    <Ionicons
-                      name={app.applianceCondition === 'Safe' ? 'checkmark-circle' : app.applianceCondition === 'Unsafe' ? 'close-circle' : 'help-circle'}
-                      size={14}
-                      color={app.applianceCondition === 'Safe' ? '#15803d' : app.applianceCondition === 'Unsafe' ? UI.brand.danger : UI.text.muted}
-                    />
-                    <Text style={[
-                      styles.safetyText,
-                      {color: app.applianceCondition === 'Safe' ? '#15803d' : app.applianceCondition === 'Unsafe' ? UI.brand.danger : UI.text.muted}
-                    ]}>
-                      {app.applianceCondition || 'N/A'}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
 
         {/* Service dates */}
         <View style={styles.section}>
@@ -329,12 +247,6 @@ export default function GasFormDetails({
               <Ionicons name="person-outline" size={16} color="#7C3AED" />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{commissioningPayload.engineer.name || 'Not specified'}</Text>
             </View>
-            {commissioningPayload.engineer.gasSafeNumber ? (
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-outline" size={16} color={UI.status.complete} />
-                <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {commissioningPayload.engineer.gasSafeNumber}</Text>
-              </View>
-            ) : null}
           </View>
         </View>
 
@@ -356,27 +268,6 @@ export default function GasFormDetails({
           </View>
         </View>
 
-        {commissioningPayload.pdfData.appliances.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Appliance</Text>
-            <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-              {commissioningPayload.pdfData.appliances.map((app, i) => (
-                <View key={i} style={[styles.applianceRow, i > 0 && {borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated, paddingTop: 10}]}>
-                  <View style={[styles.applianceNum, {backgroundColor: '#F5F3FF'}]}>
-                    <Text style={[styles.applianceNumText, {color: '#7C3AED'}]}>{i + 1}</Text>
-                  </View>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.applianceName, isDark && {color: theme.text.title}]}>{app.make} {app.model}</Text>
-                    <Text style={[styles.applianceLocation, isDark && {color: theme.text.muted}]}>{app.location} {'\u2022'} {app.category}</Text>
-                  </View>
-                  <View style={[styles.safetyBadge, {backgroundColor: app.applianceCondition === 'Safe' ? '#F0FDF4' : app.applianceCondition === 'Unsafe' ? '#FEF2F2' : UI.surface.elevated}]}>
-                    <Text style={[styles.safetyText, {color: app.applianceCondition === 'Safe' ? '#15803d' : app.applianceCondition === 'Unsafe' ? UI.brand.danger : UI.text.muted}]}>{app.applianceCondition || 'N/A'}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
 
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Commissioning</Text>
@@ -416,12 +307,6 @@ export default function GasFormDetails({
               <Ionicons name="person-outline" size={16} color="#64748B" />
               <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>{decommissioningPayload.engineer.name || 'Not specified'}</Text>
             </View>
-            {decommissioningPayload.engineer.gasSafeNumber ? (
-              <View style={styles.detailRow}>
-                <Ionicons name="shield-outline" size={16} color={UI.status.complete} />
-                <Text style={[styles.detailText, isDark && {color: theme.text.title}]}>Gas Safe: {decommissioningPayload.engineer.gasSafeNumber}</Text>
-              </View>
-            ) : null}
           </View>
         </View>
 
@@ -443,27 +328,6 @@ export default function GasFormDetails({
           </View>
         </View>
 
-        {decommissioningPayload.pdfData.appliances.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Appliance</Text>
-            <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, shadowColor: 'transparent'}]}>
-              {decommissioningPayload.pdfData.appliances.map((app, i) => (
-                <View key={i} style={[styles.applianceRow, i > 0 && {borderTopWidth: 1, borderTopColor: isDark ? theme.surface.divider : UI.surface.elevated, paddingTop: 10}]}>
-                  <View style={[styles.applianceNum, {backgroundColor: '#F8FAFC'}]}>
-                    <Text style={[styles.applianceNumText, {color: '#64748B'}]}>{i + 1}</Text>
-                  </View>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.applianceName, isDark && {color: theme.text.title}]}>{app.make} {app.model}</Text>
-                    <Text style={[styles.applianceLocation, isDark && {color: theme.text.muted}]}>{app.location} {'\u2022'} {app.category}</Text>
-                  </View>
-                  <View style={[styles.safetyBadge, {backgroundColor: app.applianceCondition === 'Safe' ? '#F0FDF4' : app.applianceCondition === 'Unsafe' ? '#FEF2F2' : UI.surface.elevated}]}>
-                    <Text style={[styles.safetyText, {color: app.applianceCondition === 'Safe' ? '#15803d' : app.applianceCondition === 'Unsafe' ? UI.brand.danger : UI.text.muted}]}>{app.applianceCondition || 'N/A'}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
 
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, isDark && {color: theme.text.muted}]}>Decommissioning</Text>
