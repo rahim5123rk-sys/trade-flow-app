@@ -127,7 +127,7 @@ export function SiteAddressPicker({onSelect}: SiteAddressPickerProps) {
                   >
                     <Ionicons name="location" size={18} color={UI.text.white} />
                   </LinearGradient>
-                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Select SiteAddress / Tenant</Text>
+                  <Text style={[styles.modalTitle, isDark && {color: theme.text.title}]}>Select a saved property</Text>
                 </View>
                 <TouchableOpacity
                   style={[styles.modalClose, isDark && {backgroundColor: theme.surface.elevated}]}

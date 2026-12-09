@@ -6,6 +6,7 @@ import {useAppTheme} from '../../src/context/ThemeContext';
 import {CustomerFormData, CustomerSelector} from '../CustomerSelector';
 import {Button} from '../ui/Button';
 import {FormHeader} from './FormHeader';
+import {FormSectionHeader} from './FormSectionHeader';
 import {FormStepIndicator} from './FormStepIndicator';
 import {SiteAddressData, SiteAddressSelector} from './SiteAddressSelector';
 
@@ -58,9 +59,7 @@ export function CustomerPropertyDetailsStep({
           <FormHeader title={title} subtitle={subtitle} />
           <FormStepIndicator steps={stepLabels} current={1} />
 
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, {color: theme.text.title}]}>Customer Details</Text>
-          </View>
+          <FormSectionHeader title="Customer Details" tone="customer" />
           <CustomerSelector
             value={customerForm}
             onChange={onCustomerFormChange}
@@ -70,7 +69,8 @@ export function CustomerPropertyDetailsStep({
             showActions
           />
 
-          <View style={{marginTop: 20}}>
+          <FormSectionHeader title="Property & Tenant" tone="property" spaced />
+          <View>
             <SiteAddressSelector
               value={siteAddress}
               onChange={onSiteAddressChange}

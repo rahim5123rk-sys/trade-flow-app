@@ -21,6 +21,7 @@ import {
 import Animated, {FadeIn, FadeInDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {CustomerSelector} from '../../../components/CustomerSelector';
+import {FormSectionHeader} from '../../../components/forms/FormSectionHeader';
 import {SiteAddressData, SiteAddressSelector} from '../../../components/forms/SiteAddressSelector';
 import {GlassIconButton} from '../../../components/GlassIconButton';
 import ProPaywallModal from '../../../components/ProPaywallModal';
@@ -246,15 +247,7 @@ export default function CP12DetailsScreen() {
 
           {/* Landlord Details */}
           <Animated.View entering={FadeInDown.delay(150).springify()}>
-            <View style={s.sectionHeader}>
-              <LinearGradient
-                colors={UI.gradients.primary}
-                style={s.sectionIcon}
-              >
-                <Ionicons name="person" size={16} color={UI.text.white} />
-              </LinearGradient>
-              <Text style={s.sectionTitle}>Landlord Details</Text>
-            </View>
+            <FormSectionHeader title="Landlord Details" tone="customer" />
 
             <CustomerSelector
               value={landlordForm}
@@ -268,15 +261,7 @@ export default function CP12DetailsScreen() {
 
           {/* Tenant & Property Address */}
           <Animated.View entering={FadeInDown.delay(250).springify()}>
-            <View style={[s.sectionHeader, {marginTop: 24}]}>
-              <LinearGradient
-                colors={UI.gradients.successLight}
-                style={s.sectionIcon}
-              >
-                <Ionicons name="home" size={16} color={UI.text.white} />
-              </LinearGradient>
-              <Text style={[s.sectionTitle, {color: theme.text.title}]}>Tenant & Property</Text>
-            </View>
+            <FormSectionHeader title="Property & Tenant" tone="property" spaced />
 
             <SiteAddressSelector
               value={siteAddress}

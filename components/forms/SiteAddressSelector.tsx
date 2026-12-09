@@ -21,6 +21,8 @@ import {useAppTheme} from '../../src/context/ThemeContext';
 import {SiteAddress} from '../../src/types';
 import {UI} from '../../constants/theme';
 import {Input} from '../Input';
+import {FormModeTabs} from './FormModeTabs';
+import {PickerTrigger} from './PickerTrigger';
 
 // ─── Public data shape ──────────────────────────────
 export interface SiteAddressData {
@@ -48,6 +50,9 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
 
   // ─── Modal state ──────────────────────────────────
   const [modalVisible, setModalVisible] = useState(false);
+  // Mirrors the customer section above: the same question gets the same
+  // control, rather than tabs up there and a small pill down here.
+  const [addressMode, setAddressMode] = useState<'new' | 'existing'>('new');
   const [addresses, setAddresses] = useState<SiteAddress[]>([]);
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -131,15 +136,46 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
     <>
       <View style={[styles.card, isDark && {backgroundColor: theme.surface.card, borderColor: theme.surface.border}]}>
 
-        {/* Choose from existing button */}
-        <TouchableOpacity
-          style={[styles.triggerBtn, isDark && {backgroundColor: `${theme.brand.primary}18`, borderColor: theme.brand.primary}]}
-          onPress={() => setModalVisible(true)}
-          activeOpacity={0.75}
-        >
-          <Ionicons name="location-outline" size={14} color={theme.brand.primary} />
-          <Text style={[styles.triggerText, {color: theme.brand.primary}]}>Choose from existing</Text>
-        </TouchableOpacity>
+        <FormModeTabs
+          tabs={[
+            {key: 'new', label: 'New Address', icon: 'add-circle-outline'},
+            {key: 'existing', label: 'Existing', icon: 'location-outline'},
+          ]}
+          value={addressMode}
+          onChange={(mode) => {
+            setAddressMode(mode);
+            // Picking "Existing" is the request to see the list, so open it
+            // rather than making the next tap find a second control.
+            if (mode === 'existing') setModalVisible(true);
+          }}
+        />
+
+        {addressMode === 'existing' && (
+          <View style={{marginBottom: 14}}>
+            <PickerTrigger
+              label="Saved property"
+              value={addressPreview}
+              placeholder="Search saved addresses…"
+              icon="location-outline"
+              onPress={() => setModalVisible(true)}
+            />
+          </View>
+        )}
+
+        {/* Offered before the fields rather than after them: deciding to reuse
+            the landlord's address is only useful before you have typed one. */}
+        {customerAddress && addressMode === 'new' && (
+          <TouchableOpacity style={styles.copyBtn} onPress={handleUseCustomerAddress} activeOpacity={0.75}>
+            <Ionicons name="copy-outline" size={14} color={theme.brand.primary} />
+            <Text style={[styles.copyText, {color: theme.brand.primary}]}>Same as landlord / customer address</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* The fields stay visible in both modes, which is the one deliberate
+            difference from the customer section above. Picking a saved
+            property fills them in; the tenant's name and number still change
+            between visits even when the address does not, so hiding them
+            behind the picker would mean tapping back out to edit them. */}
 
         {/* Tenant title chips */}
         <Text style={[styles.helpText, {color: theme.text.muted}]}>Title</Text>
@@ -179,13 +215,6 @@ export function SiteAddressSelector({value, onChange, customerAddress}: SiteAddr
           </View>
         </View>
 
-        {/* Use customer address button */}
-        {customerAddress && (
-          <TouchableOpacity style={styles.copyBtn} onPress={handleUseCustomerAddress} activeOpacity={0.75}>
-            <Ionicons name="copy-outline" size={14} color={theme.brand.primary} />
-            <Text style={[styles.copyText, {color: theme.brand.primary}]}>Use customer / landlord address</Text>
-          </TouchableOpacity>
-        )}
 
         {/* Address preview */}
         {addressPreview ? (
@@ -337,18 +366,6 @@ const styles = StyleSheet.create({
   titleChipText: {fontSize: 13, fontWeight: '700', color: UI.text.body},
 
   // Trigger button
-  triggerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: UI.surface.primaryLight,
-    marginBottom: 12,
-  },
-  triggerText: {fontSize: 13, fontWeight: '700'},
 
   // Modal
   overlay: {

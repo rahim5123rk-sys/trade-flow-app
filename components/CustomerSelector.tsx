@@ -27,6 +27,8 @@ import {supabase} from '../src/config/supabase';
 import {useAuth} from '../src/context/AuthContext';
 import {useAppTheme} from '../src/context/ThemeContext';
 import {Customer} from '../src/types';
+import {FormModeTabs} from './forms/FormModeTabs';
+import {PickerTrigger} from './forms/PickerTrigger';
 import {SiteAddressData, SiteAddressSelector} from './forms/SiteAddressSelector';
 import {buildCustomerSnapshot as buildSnapshot} from './customerAddress';
 
@@ -461,45 +463,21 @@ export function CustomerSelector({
         <>
           {/* ─── New / Existing tabs ─── */}
           {!hideTabs && !isEditing && prefillMode === 'none' && (
-            <Animated.View entering={FadeInDown.delay(50).duration(350)} style={[s.tabBar, isDark && {backgroundColor: theme.surface.elevated}]}>
-              {(['new', 'existing'] as const).map((tab) => {
-                const active = customerMode === tab;
-                const label = tab === 'new' ? 'New Customer' : 'Existing';
-                const icon = tab === 'new' ? 'person-add-outline' : 'people-outline';
-                return (
-                  <TouchableOpacity
-                    key={tab}
-                    activeOpacity={0.7}
-                    style={[s.tab, active && s.tabActive]}
-                    onPress={() => {
-                      setCustomerMode(tab);
-                      if (tab === 'new')
-                        onChange({
-                          ...EMPTY_CUSTOMER_FORM,
-                          sameAsBilling: value.sameAsBilling,
-                        });
-                    }}
-                  >
-                    {active ? (
-                      <LinearGradient
-                        colors={isDark ? [theme.brand.primary, theme.brand.primaryDark] as [string, string] : UI.gradients.primary}
-                        start={{x: 0, y: 0}}
-                        end={{x: 1, y: 1}}
-                        style={s.tabGradient}
-                      >
-                        <Ionicons name={icon as any} size={16} color={isDark ? theme.text.inverse : UI.text.white} />
-                        <Text style={[s.tabTextActive, isDark && {color: theme.text.inverse}]}>{label}</Text>
-                      </LinearGradient>
-                    ) : (
-                      <View style={s.tabInner}>
-                        <Ionicons name={icon as any} size={16} color={isDark ? theme.text.muted : UI.text.muted} />
-                        <Text style={[s.tabText, darkMuted]}>{label}</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </Animated.View>
+            <FormModeTabs
+              tabs={[
+                {key: 'new', label: 'New Customer', icon: 'person-add-outline'},
+                {key: 'existing', label: 'Existing', icon: 'people-outline'},
+              ]}
+              value={customerMode}
+              onChange={(tab) => {
+                setCustomerMode(tab);
+                if (tab === 'new')
+                  onChange({
+                    ...EMPTY_CUSTOMER_FORM,
+                    sameAsBilling: value.sameAsBilling,
+                  });
+              }}
+            />
           )}
 
           {!showInputs ? (
@@ -508,26 +486,12 @@ export function CustomerSelector({
               entering={FadeInDown.delay(100).duration(350).springify()}
               style={[s.card, darkCard]}
             >
-              {renderLabel('Select Customer')}
-              <TouchableOpacity
-                style={[s.pickerBtn, darkInput]}
-                activeOpacity={0.7}
+              <PickerTrigger
+                label="Select customer"
+                value={value.customerName}
+                placeholder="Search customers…"
                 onPress={() => setShowPicker(true)}
-              >
-                <View style={s.pickerLeft}>
-                  <View style={s.pickerIconWrap}>
-                    <Ionicons name="search" size={18} color={UI.brand.primary} />
-                  </View>
-                  <Text
-                    style={
-                      value.customerName ? [s.pickerText, darkTitle] : [s.placeholderText, darkMuted]
-                    }
-                  >
-                    {value.customerName || 'Search customers…'}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-down" size={18} color={isDark ? theme.text.muted : UI.text.muted} />
-              </TouchableOpacity>
+              />
 
               {value.customerName ? (
                 <Animated.View
@@ -1087,33 +1051,6 @@ const s = StyleSheet.create({
   quickLabel: {fontSize: 13, fontWeight: '600', color: UI.text.muted},
 
   // Tabs
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(241,245,249,0.8)',
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 16,
-    gap: 4,
-  },
-  tab: {flex: 1, borderRadius: 12, overflow: 'hidden'},
-  tabActive: {},
-  tabGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    borderRadius: 12,
-  },
-  tabInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-  },
-  tabText: {fontWeight: '600', color: UI.text.muted, fontSize: 14},
-  tabTextActive: {fontWeight: '700', color: UI.text.white, fontSize: 14},
 
   // Glass card
   card: {
@@ -1193,7 +1130,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   pickerText: {fontSize: 16, color: UI.text.title, fontWeight: '600'},
-  placeholderText: {fontSize: 16, color: UI.text.muted},
 
   // Selected customer card
   selectedCard: {

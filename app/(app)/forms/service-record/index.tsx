@@ -21,6 +21,7 @@ import {
 import Animated, {FadeIn, FadeInDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {CustomerSelector} from '../../../../components/CustomerSelector';
+import {FormSectionHeader} from '../../../../components/forms/FormSectionHeader';
 import {SiteAddressData, SiteAddressSelector} from '../../../../components/forms/SiteAddressSelector';
 import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {UI} from '../../../../constants/theme';
@@ -194,12 +195,7 @@ export default function ServiceRecordDetailsScreen() {
 
           {/* Customer Details */}
           <Animated.View entering={FadeInDown.delay(150).springify()}>
-            <View style={s.sectionHeader}>
-              <LinearGradient colors={['#059669', '#10B981']} style={s.sectionIcon}>
-                <Ionicons name="person" size={16} color={UI.text.white} />
-              </LinearGradient>
-              <Text style={[s.sectionTitle, {color: theme.text.title}]}>Customer Details</Text>
-            </View>
+            <FormSectionHeader title="Customer Details" tone="customer" />
 
             <CustomerSelector
               value={customerForm}
@@ -211,14 +207,9 @@ export default function ServiceRecordDetailsScreen() {
             />
           </Animated.View>
 
-          {/* SiteAddress / Tenant */}
+          {/* Property & Tenant */}
           <Animated.View entering={FadeInDown.delay(250).springify()}>
-            <View style={[s.sectionHeader, {marginTop: 24}]}>
-              <LinearGradient colors={['#059669', '#10B981']} style={s.sectionIcon}>
-                <Ionicons name="home" size={16} color={UI.text.white} />
-              </LinearGradient>
-              <Text style={[s.sectionTitle, {color: theme.text.title}]}>SiteAddress / Tenant</Text>
-            </View>
+            <FormSectionHeader title="Property & Tenant" tone="property" spaced />
 
             <SiteAddressSelector
               value={siteAddress}
