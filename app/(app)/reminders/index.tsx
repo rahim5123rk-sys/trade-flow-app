@@ -34,6 +34,7 @@ import {
 } from '../../../hooks/useReminders';
 import {useAppTheme} from '../../../src/context/ThemeContext';
 import type {ReminderRepeatRule} from '../../../src/services/notifications';
+import {switchColors} from '../../../src/utils/switchColors';
 
 const REPEAT_OPTIONS: {value: ReminderRepeatRule; label: string}[] = [
   {value: 'none', label: 'Never'},
@@ -399,7 +400,11 @@ export default function RemindersScreen() {
                 <Ionicons name="alarm-outline" size={18} color={theme.brand.primary} />
                 <Text style={[s.settingLabel, {color: theme.text.title}]}>Remind me</Text>
               </View>
-              <Switch value={hasDueDate} onValueChange={setHasDueDate} />
+              <Switch
+                value={hasDueDate}
+                onValueChange={setHasDueDate}
+                {...switchColors(isDark)}
+              />
             </View>
 
             {hasDueDate && (

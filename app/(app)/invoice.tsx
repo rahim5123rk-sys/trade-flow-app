@@ -59,7 +59,10 @@ import {scheduleInvoiceOverdueReminder} from '../../src/services/notifications';
 import {computeDocumentTotals} from '../../src/utils/documentTotals';
 import {formatHumanDate, parseHumanDateMs} from '../../src/utils/humanDate';
 import DateField from '../../components/DateField';
-import {buildInvoiceLineFromDocument} from '../../src/utils/invoiceFromDocument';
+import {
+  buildInvoiceLineFromDocument,
+  resolvePropertyFieldsFromPayload,
+} from '../../src/utils/invoiceFromDocument';
 import {parseLockedPayload} from '../../src/services/pdf/registry';
 import {alertError} from '../../src/utils/errorAlert';
 import {useKeyboardVisible} from '../../src/hooks/useKeyboardVisible';
@@ -301,8 +304,16 @@ export default function CreateInvoiceScreen() {
 
       if (sourceDoc) {
         const snap = sourceDoc.customer_snapshot;
-        const siteFields = resolveSiteAddressFields(sourceDoc.job_address, snap);
         const billingFields = resolveBillingAddressFields(snap);
+        const payload = parseLockedPayload(sourceDoc.payment_info);
+
+        // The property the work happened at. A gas form keeps it only in its
+        // locked payload — the row's job_address is never written by the form
+        // flows — so falling back to the row means mirroring the landlord's
+        // address into the site fields, which is wrong for every landlord who
+        // does not live in the property they let.
+        const siteFields = resolvePropertyFieldsFromPayload(payload, billingFields)
+          ?? resolveSiteAddressFields(sourceDoc.job_address, snap);
 
         if (snap) {
           setCustomerForm({
@@ -322,14 +333,16 @@ export default function CreateInvoiceScreen() {
             siteContactPhone: '',
             siteContactTitle: '',
           });
-          setPrefilled(true);
+          // Deliberately not setPrefilled(true): that shows a green
+          // confirmation banner and locks the fields behind an edit button.
+          // The banner says what the filled-in fields already show, and a
+          // prefilled address is exactly the thing worth correcting.
         }
 
         // Carries the job link through, so an invoice raised from a
         // certificate that came from a job stays attached to that job.
         if (sourceDoc.job_id) setJobId(sourceDoc.job_id);
 
-        const payload = parseLockedPayload(sourceDoc.payment_info);
         setItems([buildInvoiceLineFromDocument(sourceDoc, payload)]);
       }
     }
@@ -804,9 +817,7 @@ export default function CreateInvoiceScreen() {
                 <Ionicons name="checkmark" size={14} color={UI.status.complete} />
               </View>
               <Text style={st.prefillText}>
-                {fromDocument
-                  ? 'Landlord and property details prefilled from the certificate'
-                  : 'Customer details prefilled from job'}
+                Customer details prefilled from job
               </Text>
             </Animated.View>
           )}

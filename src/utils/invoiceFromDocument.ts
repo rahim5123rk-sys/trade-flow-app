@@ -7,13 +7,14 @@
 //
 // Two rules shape this:
 //
-//  * Addresses come from the document row, not from the locked payload. The
-//    row's customer_snapshot and job_address are what the invoice screen's own
-//    edit path reads, through resolveBillingAddressFields and
-//    resolveSiteAddressFields — helpers that already handle the historic rows
-//    where the site address was written into the billing keys. Reading the
-//    payload's landlordAddress string instead would mean parsing a
-//    comma-joined address back apart and reintroducing that bug.
+//  * The landlord comes from the document row, through
+//    resolveBillingAddressFields — the helper that already handles the historic
+//    rows where the site address was written into the billing keys.
+//
+//  * The property comes from the locked payload, because for a gas form that is
+//    the only place it exists. Gas forms do not write the row's job_address
+//    column; only invoices and quotes do. Reading the row for both is what made
+//    the first version fill the landlord's address in as the service address.
 //
 //  * The description comes from the payload, because that is where the work is.
 //    A service record knows it serviced a Vaillant ecoTEC in the airing
@@ -23,6 +24,8 @@
 // The description is an HTML string: that is what the line item holds and what
 // RichTextLineInput edits. Only tags its sanitiser allows are emitted —
 // <b> and <br> — so a seeded line behaves exactly like a typed one.
+
+import {parseAddress} from './parseAddress';
 
 /** Human labels, matching DOCUMENT_LABELS on the detail screen. */
 const FORM_LABELS: Record<string, string> = {
@@ -79,6 +82,25 @@ export interface InvoiceLineSeed {
   quantity: number;
   unitPrice: number;
   vatPercent: number;
+}
+
+/**
+ * The payload as stored. The form data is under `pdfData` — the field name in
+ * BaseLockedPayload — which is worth stating plainly because the first version
+ * of this module read `data` instead. That is a key no payload has, so it
+ * silently resolved to nothing: every description came out with the work phrase
+ * and the reference but no appliances and no form-specific date, and the tests
+ * passed because they were written against the same wrong assumption.
+ */
+export interface LockedPayloadLike {
+  kind?: string;
+  pdfData?: unknown;
+}
+
+function payloadData(payload: LockedPayloadLike | null): Record<string, unknown> | null {
+  const data = payload?.pdfData;
+  if (!data || typeof data !== 'object') return null;
+  return data as Record<string, unknown>;
 }
 
 function text(value: unknown): string {
@@ -160,12 +182,10 @@ function resolveDate(kind: string, data: Record<string, unknown>, fallback: stri
  */
 export function buildInvoiceLineFromDocument(
   doc: {reference?: string | null; issue_date?: string | null; type?: string | null} | null,
-  payload: {kind?: string; data?: unknown} | null,
+  payload: LockedPayloadLike | null,
 ): InvoiceLineSeed {
   const kind = text(payload?.kind) || text(doc?.type);
-  const data = (payload?.data && typeof payload.data === 'object'
-    ? payload.data
-    : {}) as Record<string, unknown>;
+  const data = payloadData(payload) ?? {};
 
   const label = documentFormLabel(kind);
   const work = WORK_PHRASES[kind] ?? label;
@@ -193,5 +213,65 @@ export function buildInvoiceLineFromDocument(
     quantity: 1,
     unitPrice: 0,
     vatPercent: 0,
+  };
+}
+
+export interface PropertyFields {
+  sameAsBilling: boolean;
+  jobAddressLine1: string;
+  jobAddressLine2: string;
+  jobCity: string;
+  jobPostCode: string;
+}
+
+/**
+ * The property the work was done at, from the certificate's payload.
+ *
+ * This exists because gas forms do not write the document row's job_address
+ * column — only invoices and quotes do. A finished service record therefore
+ * has the landlord in customer_snapshot and nothing at all in job_address, so
+ * resolveSiteAddressFields(undefined, snapshot) correctly reports "no site
+ * address recorded" and the invoice screen then mirrors the billing address
+ * into the property fields. The result was an invoice showing the landlord's
+ * address as the service address, which is wrong whenever the landlord does
+ * not live in the property — which is the normal case for a landlord
+ * certificate.
+ *
+ * The property address is in the locked payload as `propertyAddress`, joined
+ * with commas, which is also the only place the form flows keep it. Split with
+ * the same parseAddress the PDF generators use, so the invoice shows the
+ * property exactly as the certificate printed it.
+ *
+ * Returns null when the payload has no property address, leaving the caller to
+ * fall back to the document row.
+ */
+export function resolvePropertyFieldsFromPayload(
+  payload: LockedPayloadLike | null,
+  billing: {addressLine1?: string; postCode?: string} | null,
+): PropertyFields | null {
+  const data = payloadData(payload);
+  if (!data) return null;
+
+  const joined = text(data.propertyAddress);
+  if (!joined) return null;
+
+  const parsed = parseAddress(joined);
+  if (!parsed.line1) return null;
+
+  // Whether the toggle should read "same as billing" is a question about the
+  // data, not a default: a landlord who lives in the property should still get
+  // the ticked toggle rather than the same address typed twice.
+  const norm = (value: unknown) => text(value).toLowerCase().replace(/\s+/g, ' ');
+  const sameAsBilling = !!billing
+    && norm(parsed.line1) === norm(billing.addressLine1)
+    && (!parsed.postcode || !billing.postCode
+      || norm(parsed.postcode) === norm(billing.postCode));
+
+  return {
+    sameAsBilling,
+    jobAddressLine1: sameAsBilling ? '' : parsed.line1,
+    jobAddressLine2: sameAsBilling ? '' : parsed.line2,
+    jobCity: sameAsBilling ? '' : parsed.city,
+    jobPostCode: sameAsBilling ? '' : parsed.postcode,
   };
 }

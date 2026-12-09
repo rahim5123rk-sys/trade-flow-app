@@ -178,31 +178,10 @@ export const checkInH = (val: string, col: 'Yes' | 'No' | 'N/A'): string => {
 };
 
 /** Parse a comma-separated address into { line1, line2, city, postcode } */
-export function parseAddress(address: string): {
-  line1: string;
-  line2: string;
-  city: string;
-  postcode: string;
-} {
-  const parts = (address || '').split(',').map((s) => s.trim()).filter(Boolean);
-  const line1 = parts[0] || address || '';
-  let line2 = '';
-  let city = '';
-  let postcode = '';
-
-  if (parts.length >= 4) {
-    line2 = parts.slice(1, -2).join(', ');
-    city = parts[parts.length - 2] || '';
-    postcode = parts[parts.length - 1] || '';
-  } else if (parts.length === 3) {
-    city = parts[1] || '';
-    postcode = parts[2] || '';
-  } else if (parts.length === 2) {
-    postcode = parts[1] || '';
-  }
-
-  return { line1, line2, city, postcode };
-}
+// Moved to src/utils/parseAddress.ts so callers that only need to split a
+// string do not have to import this module and its expo-asset dependency.
+// Re-exported so every existing importer keeps working unchanged.
+export { parseAddress } from '../../utils/parseAddress';
 
 // ─── Shared CSS ─────────────────────────────────────────────────
 

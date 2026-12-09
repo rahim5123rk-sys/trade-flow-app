@@ -410,7 +410,7 @@ export function CustomerSelector({
           <Switch
             value={isQuick}
             onValueChange={handleToggleQuick}
-            {...switchColors(isDark, isDark ? theme.brand.primary : UI.brand.accent)}
+            {...switchColors(isDark)}
           />
         </Animated.View>
       )}
@@ -817,7 +817,7 @@ export function CustomerSelector({
             <Switch
               value={value.sameAsBilling}
               onValueChange={(val) => update('sameAsBilling', val)}
-              {...switchColors(isDark, isDark ? theme.brand.primary : UI.brand.accent)}
+              {...switchColors(isDark)}
             />
           </View>
           <View>

@@ -183,7 +183,7 @@ const SettingRow = ({
         <Switch
           value={toggleValue}
           onValueChange={onToggle}
-          {...switchColors(isDark, theme.brand.primary)}
+          {...switchColors(isDark)}
         />
       ) : (
         <Ionicons name="chevron-forward" size={18} color={theme.surface.border} />
