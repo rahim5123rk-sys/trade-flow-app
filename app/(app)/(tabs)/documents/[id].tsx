@@ -58,6 +58,7 @@ import type {ServiceRecordLockedPayload} from '../../../../src/services/serviceR
 import type {WarningNoticeLockedPayload} from '../../../../src/services/warningNoticePdfGenerator';
 import {Document} from '../../../../src/types';
 import {alertError} from '../../../../src/utils/errorAlert';
+import {splitRecipients} from '../../../../src/utils/emailRecipients';
 
 // Human labels per document kind. Module scope because both the email subject
 // and the send path need them.
@@ -399,13 +400,35 @@ export default function DocumentDetailScreen() {
     }
   };
 
-  const handleSaveOneTimeEmails = async () => {
-    if (!doc) return;
+  /**
+   * Write the document's extra recipients.
+   *
+   * Stored as oneTimeReminderEmails, the field the form flows already use, so
+   * nothing has to be migrated — but it is now one list serving both jobs:
+   * who else gets the document when it is sent, and who else gets the renewal
+   * reminder. Those were two separate asks on two screens, and the send one
+   * started empty every time.
+   *
+   * Returns whether it was written, so the caller can decide whether to
+   * complain. A failure while sending an email is not worth an alert: the
+   * email still went, and the address can be typed again.
+   */
+  const persistExtraEmails = async (emails: string[]): Promise<boolean> => {
+    if (!doc) return false;
     const currentPayload = parseLockedPayload(doc.payment_info) as Record<string, unknown> | null;
-    if (!currentPayload) return;
+    if (!currentPayload) return false;
 
-    const updated = oneTimeEmails.length > 0
-      ? {...currentPayload, oneTimeReminderEmails: oneTimeEmails}
+    const next = sanitizeRecipients(emails);
+    const existing = Array.isArray(currentPayload.oneTimeReminderEmails)
+      ? (currentPayload.oneTimeReminderEmails as string[])
+      : [];
+    // Nothing to do is the common case when sending, so do not write.
+    if (next.length === existing.length && next.every(e => existing.includes(e))) {
+      return true;
+    }
+
+    const updated = next.length > 0
+      ? {...currentPayload, oneTimeReminderEmails: next}
       : (() => {const p = {...currentPayload}; delete p.oneTimeReminderEmails; return p;})();
 
     const {error} = await supabase
@@ -413,12 +436,16 @@ export default function DocumentDetailScreen() {
       .update({payment_info: JSON.stringify(updated)})
       .eq('id', doc.id);
 
-    if (!error) {
-      setDoc({...doc, payment_info: JSON.stringify(updated)});
-      setHasUnsavedEmails(false);
-    } else {
-      Alert.alert('Error', 'Could not save emails.');
-    }
+    if (error) return false;
+    setDoc({...doc, payment_info: JSON.stringify(updated)});
+    setOneTimeEmails(next);
+    return true;
+  };
+
+  const handleSaveOneTimeEmails = async () => {
+    const saved = await persistExtraEmails(oneTimeEmails);
+    if (saved) setHasUnsavedEmails(false);
+    else Alert.alert('Error', 'Could not save emails.');
   };
 
   const openSendEmailModal = () => {
@@ -427,11 +454,23 @@ export default function DocumentDetailScreen() {
 
     // For CP12, include landlord + tenant emails; for all others, use customer snapshot
     const cp12P = payload?.kind === 'cp12' ? payload as CP12LockedPayload : null;
-    const emailCandidates = cp12P
-      ? [cp12P.pdfData.landlordEmail || '', cp12P.pdfData.tenantEmail || '', doc.customer_snapshot?.email || '', ...additionalSendEmails]
-      : [doc.customer_snapshot?.email || '', ...additionalSendEmails];
 
-    const recipients = sanitizeRecipients(emailCandidates);
+    // Two lists, kept apart on purpose.
+    //
+    // The document's own addresses — landlord, tenant, customer — are the
+    // defaults. The extra addresses saved against this document are the
+    // additional ones, and they are seeded here rather than asked for again:
+    // they were previously folded into the defaults and then the additional
+    // list was reset to empty two lines later, so the modal asked for extra
+    // recipients every time while the ones already saved sat on the screen
+    // behind it.
+    const ownAddresses = cp12P
+      ? [cp12P.pdfData.landlordEmail || '', cp12P.pdfData.tenantEmail || '', doc.customer_snapshot?.email || '']
+      : [doc.customer_snapshot?.email || ''];
+
+    const saved = additionalSendEmails.length > 0 ? additionalSendEmails : oneTimeEmails;
+    const {defaults, extras} = splitRecipients(ownAddresses, saved);
+    const recipients = [...defaults, ...extras];
     if (!recipients.length) {
       Alert.alert('No Email Found', 'No valid email found for this document. Add a customer email first.');
       return;
@@ -455,8 +494,8 @@ export default function DocumentDetailScreen() {
       includeReference: isAccountingDoc,
     });
     setEmailSubject(defaultSubject.trim());
-    setDefaultSendEmails(recipients);
-    setAdditionalSendEmails([]);
+    setDefaultSendEmails(defaults);
+    setAdditionalSendEmails(extras);
     setShowEmailModal(true);
   };
 
@@ -475,6 +514,11 @@ export default function DocumentDetailScreen() {
       Alert.alert('No Email Found', 'No valid email found for this document.');
       return;
     }
+
+    // Remember an address added here, so the next send and next year's
+    // reminder both already know about it. One list per document, not one per
+    // screen that happens to need it.
+    void persistExtraEmails(additionalSendEmails);
 
     setSendingEmail(true);
     try {

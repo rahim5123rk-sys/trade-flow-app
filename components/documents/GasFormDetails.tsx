@@ -189,7 +189,7 @@ export default function GasFormDetails({
               style={{backgroundColor: UI.brand.primary, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: -8, marginBottom: 8}}
               onPress={onSaveOneTimeEmails}
             >
-              <Text style={{color: '#fff', fontWeight: '700', fontSize: 14}}>Save One-Time Emails</Text>
+              <Text style={{color: '#fff', fontWeight: '700', fontSize: 14}}>Save recipients</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -311,7 +311,7 @@ export default function GasFormDetails({
               style={{backgroundColor: UI.brand.primary, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: -8, marginBottom: 8}}
               onPress={onSaveOneTimeEmails}
             >
-              <Text style={{color: '#fff', fontWeight: '700', fontSize: 14}}>Save One-Time Emails</Text>
+              <Text style={{color: '#fff', fontWeight: '700', fontSize: 14}}>Save recipients</Text>
             </TouchableOpacity>
           )}
         </View>

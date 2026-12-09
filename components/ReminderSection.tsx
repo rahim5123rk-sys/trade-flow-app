@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../src/context/AuthContext';
 import { useAppTheme } from '../src/context/ThemeContext';
+import {switchTrackColors} from '../src/utils/switchPalette';
 
 interface Props {
   enabled: boolean;
@@ -65,7 +66,11 @@ export default function ReminderSection({ enabled, onToggle, savedEmails, onOneT
           </View>
         </View>
         {/* Simple toggle indicator */}
-        <View style={[styles.toggle, { backgroundColor: enabled ? theme.brand.primary : (isDark ? theme.surface.border : '#D1D5DB') }]}>
+        {/* Not a <Switch>, so it missed the switch colour fix and kept the
+            original fault: theme.brand.primary is white in the dark theme, so
+            "on" was a white track under a white thumb. Same palette as every
+            real Switch now. */}
+        <View style={[styles.toggle, { backgroundColor: switchTrackColors(isDark).trackColor[enabled ? 'true' : 'false'] }]}>
           <View style={[styles.toggleThumb, { transform: [{ translateX: enabled ? 18 : 2 }] }]} />
         </View>
       </TouchableOpacity>
@@ -97,7 +102,7 @@ export default function ReminderSection({ enabled, onToggle, savedEmails, onOneT
           <View style={[styles.addRow, { borderColor: isDark ? theme.surface.border : '#D1D5DB' }]}>
             <TextInput
               style={[styles.emailInput, { color: theme.text.body }]}
-              placeholder="+ Add one-time email address"
+              placeholder="+ Add another email address"
               placeholderTextColor={theme.text.muted}
               value={inputValue}
               onChangeText={setInputValue}

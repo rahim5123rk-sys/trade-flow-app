@@ -40,18 +40,11 @@ export async function createQuoteResponseToken(documentId: string): Promise<stri
   return `https://gaspilotapp.com/quote-response?token=${token}`;
 }
 
-export const sanitizeRecipients = (emails: string[]): string[] => {
-  const unique = new Set<string>();
-
-  emails.forEach((email) => {
-    const clean = (email || '').trim().toLowerCase();
-    if (clean && EMAIL_REGEX.test(clean)) {
-      unique.add(clean);
-    }
-  });
-
-  return Array.from(unique);
-};
+// Moved to src/utils/emailRecipients.ts so the recipient rules can be tested
+// without loading this module's Supabase and storage imports. Re-exported so
+// every existing importer keeps working unchanged.
+import {sanitizeRecipients} from '../utils/emailRecipients';
+export {sanitizeRecipients};
 
 interface SendCp12CertificateArgs {
   to: string[];
