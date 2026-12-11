@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {recentFormTypes} from '../src/utils/recentForms';
 
 /**
@@ -113,4 +114,23 @@ test('every returned form has a usable route and icon', () => {
     assert.ok(form.shortLabel.length > 0);
     assert.equal(form.available, true);
   }
+});
+
+test('the dashboard asks for one recent form, not two', () => {
+  // Six tiles put Invoice and Quote off the right edge of a 393pt phone: the
+  // row is 80pt tiles with 14pt gaps inside 20pt padding, so four fit and
+  // each extra one costs 94pt against 353pt of visible width.
+  const dashboard = readFileSync(
+    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(dashboard, /recentFormTypes\(data, 1\)/);
+});
+
+test('the recent tile replaces the Certificates hub rather than joining it', () => {
+  const dashboard = readFileSync(
+    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(dashboard, /recentForms\.length === 0 && \(/);
 });

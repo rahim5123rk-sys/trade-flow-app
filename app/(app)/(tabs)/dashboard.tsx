@@ -741,7 +741,7 @@ export default function DashboardScreen() {
         .eq('company_id', userProfile.company_id)
         .order('created_at', {ascending: false})
         .limit(20)
-        .then(({data}) => setRecentForms(recentFormTypes(data)));
+        .then(({data}) => setRecentForms(recentFormTypes(data, 1)));
 
       const results = await withQueryTimeout(Promise.all([
         query,
@@ -1023,7 +1023,15 @@ export default function DashboardScreen() {
                   theme={theme}
                 />
               ))}
-              <QuickAction icon="shield-checkmark" label="Certificates" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/forms' as any)} delay={120} isDark={isDark} theme={theme} />
+              {/* The hub only when there is no recent one to offer: knowing
+                  which form you want makes the picker the slower route to the
+                  same place, and the row has no room for both — six tiles put
+                  Invoice and Quote off the right edge of the screen. "New
+                  Certificate" is on the FAB everywhere, so the picker is never
+                  more than a tap away. */}
+              {recentForms.length === 0 && (
+                <QuickAction icon="shield-checkmark" label="Certificates" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/forms' as any)} delay={120} isDark={isDark} theme={theme} />
+              )}
               <QuickAction icon="receipt" label="Invoice" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/invoice' as any)} delay={140} isDark={isDark} theme={theme} />
               <QuickAction icon="document-text" label="Quote" backgroundColor="#FFFFFF" iconColor="#111111" onPress={() => router.push('/(app)/quote' as any)} delay={160} isDark={isDark} theme={theme} />
             </ScrollView>
