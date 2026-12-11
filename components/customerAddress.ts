@@ -56,7 +56,9 @@ export function buildCustomerSnapshot(form: CustomerSnapshotFormFields) {
     form.addressLine2,
     form.city,
     form.region,
-    form.postCode,
+    // Upper-cased to match postal_code below. They disagreed, and this string
+    // is the one the PDF prints and the email subject reads.
+    form.postCode.trim().toUpperCase(),
   ]
     .filter(Boolean)
     .join(', ');

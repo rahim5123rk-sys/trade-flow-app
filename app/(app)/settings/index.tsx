@@ -1221,6 +1221,13 @@ export default function SettingsScreen() {
             <SectionHeader title="Integrations" />
             <View style={[styles.card, isDark && {backgroundColor: theme.glass.bg, borderColor: theme.glass.border}]}>
               <SettingRow
+                icon="sparkles-outline"
+                label="Connect an assistant"
+                value="Let an AI raise invoices and book jobs"
+                onPress={() => router.push('/(app)/settings/connect' as any)}
+              />
+              <View style={[styles.divider, isDark && {backgroundColor: theme.surface.divider}]} />
+              <SettingRow
                 icon="link-outline"
                 label="Connected apps"
                 value="Xero and more"

@@ -437,3 +437,18 @@ entrypoint = "./functions/quote-response/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/xero-oauth-callback/index.ts"
+
+[functions.api]
+enabled = true
+# The platform's JWT gate rejects anything that is not a JWT before the
+# function runs, and an API key is not a JWT. This function does its own
+# authentication in _shared/api-auth.ts, which accepts both an API key and a
+# user token — so the gate has to be off for a key to reach it at all.
+verify_jwt = false
+
+[functions.api-keys]
+enabled = true
+# Left ON deliberately. Creating and revoking keys requires a signed-in
+# person, so the platform rejecting a non-JWT here is exactly right: a leaked
+# API key cannot mint more keys or revoke the one being used to stop it.
+verify_jwt = true
