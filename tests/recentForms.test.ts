@@ -121,7 +121,7 @@ test('the dashboard asks for one recent form, not two', () => {
   // row is 80pt tiles with 14pt gaps inside 20pt padding, so four fit and
   // each extra one costs 94pt against 353pt of visible width.
   const dashboard = readFileSync(
-    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url),
+    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url).pathname,
     'utf8',
   );
   assert.match(dashboard, /recentFormTypes\(data, 1\)/);
@@ -129,7 +129,7 @@ test('the dashboard asks for one recent form, not two', () => {
 
 test('the recent tile replaces the Certificates hub rather than joining it', () => {
   const dashboard = readFileSync(
-    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url),
+    new URL('../app/(app)/(tabs)/dashboard.tsx', import.meta.url).pathname,
     'utf8',
   );
   assert.match(dashboard, /recentForms\.length === 0 && \(/);

@@ -103,35 +103,6 @@ export function jobReference(number: number): string {
   return `JR-${String(number).padStart(4, '0')}`;
 }
 
-/**
- * Take the next free job number.
- *
- * Deliberately companies.settings.nextJobNumber with the JR- prefix, matching
- * the app and the portal, and not the get_next_job_reference RPC: that
- * migration shipped but nothing calls it, and it emits JOB-0001 off a separate
- * counter. Using it here would give one company two numbering series.
- *
- * Checking whether the reference already exists closes the read-modify-write
- * race and repairs a counter that has drifted behind the rows in the table.
- */
-
-export function parseScheduledDate(value: unknown, time?: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-
-  const raw = text(value);
-  if (!raw) return null;
-
-  // A plain yyyy-mm-dd, with the time either appended or passed separately.
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (dateOnly) {
-    const [, y, m, d] = dateOnly;
-    const clock = /^(\d{1,2}):(\d{2})$/.exec(text(time)) ?? ['', '9', '00'];
-    return new Date(
-      Number(y), Number(m) - 1, Number(d),
-      Number(clock[1]), Number(clock[2]), 0, 0,
-    ).getTime();
-  }
-
-  const parsed = new Date(raw).getTime();
-  return Number.isFinite(parsed) ? parsed : null;
-}
+// Date and time handling lives in datePhrase.ts, which imports nothing so it
+// stays loadable by the test runner — the same constraint this file is under,
+// which is why they are two modules rather than one importing the other.

@@ -44,6 +44,7 @@ import {
   normaliseItems,
   num,
   parseScheduledDate,
+  resolveWhen,
   reserveJobNumber,
   resolveCustomer,
   text,
@@ -301,12 +302,16 @@ async function createJob(
     });
   }
 
-  const when = parseScheduledDate(body.date ?? body.scheduled_date, body.time);
+  // Accepts what the engineer said — "9pm tomorrow", "Tuesday 11am" — as
+  // well as an exact date. Resolved server-side because the server knows what
+  // day it is and that the engineer is in Europe/London; a model computing the
+  // timestamp gets both wrong quietly.
+  const when = resolveWhen(body.date ?? body.scheduled_date ?? body.when, body.time);
   if (when === null) {
     return fail({
       status: 400,
-      error: 'A job needs a date.',
-      hint: 'Send date as "2026-12-18" with an optional time "09:00", or an ISO timestamp.',
+      error: 'A job needs a day.',
+      hint: 'Send date as the engineer said it — "9pm tomorrow", "Tuesday 11am", "18 December" — or an exact "2026-12-18". A time on its own is not enough.',
     });
   }
 
@@ -321,7 +326,7 @@ async function createJob(
 
   const draft = {
     title,
-    scheduled_for: new Date(when).toISOString(),
+    scheduled_for: when.resolved,
     estimated_duration: num(body.duration_minutes ?? body.estimated_duration, 60),
     status: text(body.status) || 'pending',
     price: body.price === undefined || body.price === null ? null : num(body.price, 0),
@@ -343,7 +348,7 @@ async function createJob(
     // it goes to whoever the key belongs to.
     assigned_to: [caller.userId],
     status: draft.status,
-    scheduled_date: when,
+    scheduled_date: when.timestamp,
     estimated_duration: draft.estimated_duration,
     price: draft.price,
     notes: draft.notes,
@@ -353,7 +358,14 @@ async function createJob(
   await advanceJobNumber(caller.db, caller.companyId, number);
 
   console.log('[api] job created', JSON.stringify({by: caller.userId, job: data.id, reference}));
-  return json({ok: true, job: {...data, scheduled_for: draft.scheduled_for}}, 201);
+  // The resolved day is stated back, because a relative phrase is a guess
+  // about intent and a wrong guess must be visible rather than silent.
+  return json({
+    ok: true,
+    job: {...data, scheduled_for: when.resolved},
+    booked_for: when.resolved,
+    note: when.assumedTime ? 'No time was given, so 9am was used.' : undefined,
+  }, 201);
 }
 
 async function updateJob(
@@ -371,6 +383,7 @@ async function updateJob(
   // wipe the assignees and the customer snapshot, which is how the web editor
   // used to lose a team off a job.
   const patch: Record<string, unknown> = {};
+  let movedTo: string | undefined;
   if (body.title !== undefined) patch.title = text(body.title);
   if (body.status !== undefined) patch.status = text(body.status);
   if (body.notes !== undefined) patch.notes = text(body.notes) || null;
@@ -378,15 +391,16 @@ async function updateJob(
   if (body.duration_minutes !== undefined) patch.estimated_duration = num(body.duration_minutes, 60);
 
   if (body.date !== undefined || body.scheduled_date !== undefined) {
-    const when = parseScheduledDate(body.date ?? body.scheduled_date, body.time);
+    const when = resolveWhen(body.date ?? body.scheduled_date ?? body.when, body.time);
     if (when === null) {
       return fail({
         status: 400,
-        error: 'That date could not be read.',
-        hint: 'Send date as "2026-12-18" with an optional time "09:00", or an ISO timestamp.',
+        error: 'That day could not be read.',
+        hint: 'Send date as the engineer said it — "Friday morning", "tomorrow 2pm" — or an exact "2026-12-19".',
       });
     }
-    patch.scheduled_date = when;
+    patch.scheduled_date = when.timestamp;
+    movedTo = when.resolved;
   }
 
   if (Object.keys(patch).length === 0) {
@@ -405,7 +419,7 @@ async function updateJob(
     .eq('id', id).eq('company_id', caller.companyId).select(JOB_COLUMNS).single();
   if (error) throw new Error(error.message);
 
-  return json({ok: true, job: data, changed: Object.keys(patch)});
+  return json({ok: true, job: data, changed: Object.keys(patch), moved_to: movedTo});
 }
 
 async function listDocuments(caller: ApiCaller, url: URL, json: (b: unknown, s?: number) => Response) {

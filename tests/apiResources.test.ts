@@ -5,7 +5,6 @@ import {
   jobReference,
   normaliseItems,
   num,
-  parseScheduledDate,
   text,
 } from '../supabase/functions/_shared/api-inputs';
 import {hasProAccess, hashApiKey} from '../supabase/functions/_shared/api-credentials';
@@ -19,52 +18,10 @@ import {hasProAccess, hashApiKey} from '../supabase/functions/_shared/api-creden
  * anything merely untidy is tidied.
  */
 
-// ─── Dates ──────────────────────────────────────────────────────
-
-test('a plain date defaults to 9am local', () => {
-  const when = parseScheduledDate('2026-12-18');
-  const d = new Date(when!);
-  assert.equal(d.getFullYear(), 2026);
-  assert.equal(d.getMonth(), 11);
-  assert.equal(d.getDate(), 18);
-  assert.equal(d.getHours(), 9);
-  assert.equal(d.getMinutes(), 0);
-});
-
-test('a date and a separate time are combined in local time', () => {
-  // Built from local parts on purpose: the engineer means 14:30 where they are
-  // standing, not 14:30 UTC.
-  const d = new Date(parseScheduledDate('2026-12-18', '14:30')!);
-  assert.equal(d.getHours(), 14);
-  assert.equal(d.getMinutes(), 30);
-});
-
-test('a single-digit hour is accepted', () => {
-  const d = new Date(parseScheduledDate('2026-12-18', '9:15')!);
-  assert.equal(d.getHours(), 9);
-  assert.equal(d.getMinutes(), 15);
-});
-
-test('epoch milliseconds pass straight through', () => {
-  // scheduled_date is a bigint column; an ISO string there fails the insert.
-  assert.equal(parseScheduledDate(1797000000000), 1797000000000);
-});
-
-test('an ISO timestamp is accepted', () => {
-  assert.equal(parseScheduledDate('2026-12-18T14:30:00.000Z'), Date.parse('2026-12-18T14:30:00.000Z'));
-});
-
-test('an unreadable date is null, not today', () => {
-  // Silently booking a job for today would be worse than refusing.
-  for (const value of ['', '   ', 'next Tuesday', 'soon', null, undefined, {}]) {
-    assert.equal(parseScheduledDate(value as never), null, `${JSON.stringify(value)} should not parse`);
-  }
-});
-
-test('a bad time falls back to 9am rather than rejecting the date', () => {
-  const d = new Date(parseScheduledDate('2026-12-18', 'morning')!);
-  assert.equal(d.getHours(), 9);
-});
+// Dates and times are covered in datePhrase.test.ts, which owns that module.
+// They used to live here, including an assertion that "next Tuesday" must not
+// parse — true when the parser took only exact dates, and wrong now that
+// resolving what an engineer said is the point.
 
 // ─── Numbers and line items ─────────────────────────────────────
 

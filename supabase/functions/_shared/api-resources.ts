@@ -9,6 +9,7 @@
 // without fetching the client from esm.sh.
 import type {SupabaseClient} from 'https://esm.sh/@supabase/supabase-js@2';
 import {computeDocumentTotals} from './documentTotals.ts';
+import {parseScheduledDate, resolveWhen} from './datePhrase.ts';
 import {
   buildSnapshot,
   CUSTOMER_COLUMNS,
@@ -17,7 +18,6 @@ import {
   jobReference,
   normaliseItems,
   num,
-  parseScheduledDate,
   text,
   type LineItemInput,
   type Problem,
@@ -33,9 +33,9 @@ export {
   jobReference,
   normaliseItems,
   num,
-  parseScheduledDate,
   text,
 };
+export {parseScheduledDate, resolveWhen};
 export type {LineItemInput, Problem};
 
 
