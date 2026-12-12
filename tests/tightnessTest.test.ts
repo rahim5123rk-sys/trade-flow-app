@@ -439,21 +439,70 @@ test('the shipped tables carry their source', () => {
   assert.match(IGEM_UP_1B_EDITION_4.source, /ISU 133/);
 });
 
-test('the volume figures are still missing, and that is visible', () => {
-  // Table 1 is not transcribed yet. Until it is, an Installation Volume
-  // cannot be computed, and the engine must refuse rather than assume zero.
-  assert.deepEqual(IGEM_UP_1B_EDITION_4.meterVolume, {});
-  assert.deepEqual(IGEM_UP_1B_EDITION_4.pipeVolumePerMetre, {});
+test('the volume figures carry their provenance', () => {
+  // They are corroborated, not read from Table 1, and the source string has
+  // to say so — an engineer reading a verdict deserves to know which half of
+  // the data came from the standard.
+  assert.match(IGEM_UP_1B_EDITION_4.source, /UNVERIFIED/);
+});
 
+test('a U6 lands in the 4 mbar band, as Edition 3 also allowed', () => {
+  // The cross-check that makes these figures credible: 0.008 m³ is already
+  // past 0.005 before any pipework, so a U6 job sits in the 4 mbar band —
+  // which is what Edition 3 permitted for a U6 with pipework up to 28 mm.
+  const volume = calculateInstallationVolume(
+    {meterType: 'U6', pipeSections: []},
+    IGEM_UP_1B_EDITION_4,
+  );
+  assert.equal(volume.total, 0.008);
+  assert.equal(permissibleDropFor('natural_gas', volume.total, IGEM_UP_1B_EDITION_4), 4);
+});
+
+test('an E6 keeps the 8 mbar band and a U16 drops to 1', () => {
+  const iv = (meterType: string) =>
+    calculateInstallationVolume({meterType, pipeSections: []}, IGEM_UP_1B_EDITION_4).total;
+
+  assert.equal(permissibleDropFor('natural_gas', iv('E6'), IGEM_UP_1B_EDITION_4), 8);
+  assert.equal(permissibleDropFor('natural_gas', iv('U16'), IGEM_UP_1B_EDITION_4), 1);
+});
+
+test('no meter contributes nothing, and is not an unknown', () => {
+  // Testing downstream of the ECV with no meter in the section under test.
+  const volume = calculateInstallationVolume(
+    {meterType: 'none', pipeSections: [{size: 'copper_22', length: 10}]},
+    IGEM_UP_1B_EDITION_4,
+  );
+  assert.deepEqual(volume.unknown, []);
+  assert.equal(volume.meterVolume, 0);
+  assert.equal(volume.total, 0.0032);
+});
+
+test('a real job now computes end to end', () => {
+  // U6 plus 12 m of 22 mm: 0.008 + 0.00384 = 0.01184 → the 2.5 mbar band.
   const result = assessTightnessTest(
     {
       fuelGas: 'natural_gas', gaugeType: 'water',
       installationType: 'existing_appliances',
-      meterType: 'U6', pipeSections: [{size: 'copper_22', length: 10}],
-      letByMovementMbar: 0, observedDropMbar: 3, smellOfGas: false,
+      meterType: 'U6', pipeSections: [{size: 'copper_22', length: 12}],
+      letByMovementMbar: 0, observedDropMbar: 2, smellOfGas: false,
+    },
+    IGEM_UP_1B_EDITION_4,
+  );
+  assert.equal(result.volume?.total, 0.01184);
+  assert.equal(result.permissibleDropMbar, 2.5);
+  // Within limits — and therefore still not a pass without the retest.
+  assert.equal(result.verdict, 'pipework_only_retest_required');
+});
+
+test('a pipe size with no figure still refuses rather than assuming zero', () => {
+  const result = assessTightnessTest(
+    {
+      fuelGas: 'natural_gas', gaugeType: 'water',
+      installationType: 'existing_appliances',
+      meterType: 'U6', pipeSections: [{size: 'steel_1in', length: 4}],
+      letByMovementMbar: 0, observedDropMbar: 2, smellOfGas: false,
     },
     IGEM_UP_1B_EDITION_4,
   );
   assert.equal(result.verdict, 'outside_tables');
-  assert.notEqual(result.verdict, 'pass');
 });

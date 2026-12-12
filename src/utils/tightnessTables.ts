@@ -23,24 +23,59 @@ import type {TightnessTables} from './tightnessTest';
 //    movement whatever the volume, which the engine enforces before it ever
 //    reaches these tables.
 //
-// Still missing, and the reason this file does not yet carry meterVolume or
-// pipeVolumePerMetre: the Installation Volume figures (the standard's Table 1).
-// Without them the Installation Volume cannot be calculated, and the engine
-// will return 'outside_tables' rather than guess.
+// The permissible limits below are transcribed from a published reproduction
+// of the standard. The VOLUME figures are not: they are corroborated from a
+// competitor's app and from geometry, and are marked as such at each one. They
+// are good enough to build and test against and must be checked against the
+// standard's Table 1 before an engineer relies on a verdict from them.
 
 export const IGEM_UP_1B_EDITION_4: TightnessTables = {
   source:
     'IGEM/UP/1B Edition 4, Tables 2, 3 and 5, as published by Registered Gas '
     + 'Engineer; LPG corroborated against Gas Safe Register ISU 133 Ed 2 '
-    + '(15 April 2026). Transcribed 12 December 2026.',
+    + '(15 April 2026). Transcribed 12 December 2026. '
+    + 'VOLUME FIGURES ARE UNVERIFIED — corroborated, not read from Table 1.',
 
   // Not yet confirmed from the standard, and not needed for a verdict — the
   // engine reports it for the record only.
   testPressureMbar: {},
 
-  // The standard's Table 1. Not transcribed yet.
-  meterVolume: {},
-  pipeVolumePerMetre: {},
+  // ── Meter volumes, m³ ──
+  //
+  // NOT transcribed from the standard: taken from a competitor's meter
+  // dropdown and cross-checked for consistency rather than read from Table 1.
+  // They behave correctly against the Table 3 bands, which is why they are
+  // here at all: a U6 at 0.008 m³ is already past 0.005 before any pipework,
+  // so a U6 job lands in the 4 mbar band — exactly what Edition 3 allowed for
+  // a U6 with pipework up to 28 mm. The old rule of thumb and the new volume
+  // method agreeing at the commonest case is what a sane transition looks
+  // like. E6 stays in the 8 mbar band; U16 lands in the 1 mbar band.
+  //
+  // That is corroboration, not verification. CONFIRM AGAINST TABLE 1 BEFORE
+  // RELYING ON A VERDICT FROM THIS ON A JOB.
+  meterVolume: {
+    E6: 0.0024,
+    U6: 0.008,
+    G4: 0.008,
+    U16: 0.025,
+    // Testing downstream of the ECV with no meter in the section under test.
+    none: 0,
+  },
+
+  // ── Pipe volumes per metre, m³ ──
+  //
+  // Derived from geometry — pi r squared, using the internal diameters of
+  // standard copper tube — rather than read from Table 1. The wall thickness
+  // assumed is shown against each, because a different pipe table gives a
+  // different bore and therefore a different volume.
+  //
+  // Same caveat: CONFIRM AGAINST TABLE 1.
+  pipeVolumePerMetre: {
+    copper_15: 0.000145,  // 13.6 mm bore (0.7 mm wall)
+    copper_22: 0.000320,  // 20.2 mm bore (0.9 mm wall)
+    copper_28: 0.000539,  // 26.2 mm bore (0.9 mm wall)
+    copper_35: 0.000835,  // 32.6 mm bore (1.2 mm wall)
+  },
 
   permissibleLimits: {
     // Table 3.
