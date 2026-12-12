@@ -56,11 +56,21 @@ export function buildCustomerInsert(form: CustomerFormData, companyId: string) {
     company_id: companyId,
     name: snapshot.name,
     company_name: snapshot.company_name || null,
-    address_line_1: snapshot.address_line_1,
+    // Null rather than '' when blank, and not merely for tidiness.
+    //
+    // idx_customers_dedup_no_email is a partial unique index on
+    // (company_id, lower(name), lower(address_line_1)) WHERE email IS NULL AND
+    // address_line_1 IS NOT NULL. An empty string is not null, so a customer
+    // saved with no address took the key (company, name, '') and the index
+    // applied — which meant a placeholder name like "Homeowner" could be used
+    // exactly once, and every one after it failed to save. Storing null puts
+    // those rows outside the index, where they belong: a customer with no
+    // address and no email is not something the database can call a duplicate.
+    address_line_1: snapshot.address_line_1 || null,
     address_line_2: snapshot.address_line_2 || null,
     city: snapshot.city || null,
     region: snapshot.region || null,
-    postal_code: snapshot.postal_code,
+    postal_code: snapshot.postal_code || null,
     address: snapshot.address,
     phone: snapshot.phone || null,
     email: snapshot.email || null,
