@@ -139,17 +139,24 @@ export interface TightnessTestInput {
 // ─── Tables, supplied from the standard ─────────────────────────
 
 export interface PermissibleLimit {
-  /** Inclusive lower bound of the IV band, in cubic metres. */
+  /** Exclusive lower bound of the IV band, in cubic metres. */
   ivFrom: number;
   /** Inclusive upper bound, or null for "and above". */
   ivTo: number | null;
-  /** Maximum permitted drop over the 2-minute test, in mbar. */
-  maxDropMbar: number;
+  /**
+   * Maximum permitted drop over the 2-minute test, in mbar — or null when the
+   * band permits no perceptible movement at all. The LPG table's largest band
+   * is exactly that, and it is a STRICTER requirement than the 0.5 mbar band
+   * below it, so it cannot be modelled as a very small number without
+   * inverting the meaning.
+   */
+  maxDropMbar: number | null;
+  noPerceptibleMovement?: boolean;
 }
 
 export interface TightnessTables {
   /** Test pressure for the tightness test proper, per fuel gas, in mbar. */
-  testPressureMbar: Record<FuelGas, number>;
+  testPressureMbar: Partial<Record<FuelGas, number>>;
   /** Internal volume of the meter, cubic metres, by meter type. */
   meterVolume: Record<string, number>;
   /** Internal volume per metre of pipe, cubic metres, by size key. */
@@ -218,15 +225,31 @@ function round(value: number): number {
   return Math.round(value * 100000) / 100000;
 }
 
+/**
+ * The band an Installation Volume falls in.
+ *
+ * Bounds are read as the tables state them: "> 0.005 m³ ≤ 0.010 m³", so the
+ * lower bound is exclusive and the upper inclusive. The first band is written
+ * "≤ 0.005 m³" with no lower bound, which ivFrom: 0 expresses — a volume of
+ * exactly zero is not a real installation, so nothing is lost at that edge.
+ */
+export function permissibleBandFor(
+  fuelGas: FuelGas,
+  installationVolume: number,
+  tables: TightnessTables,
+): PermissibleLimit | null {
+  const bands = tables.permissibleLimits[fuelGas] ?? [];
+  return bands.find(b =>
+    (installationVolume > b.ivFrom || b.ivFrom === 0)
+    && (b.ivTo === null || installationVolume <= b.ivTo)) ?? null;
+}
+
 export function permissibleDropFor(
   fuelGas: FuelGas,
   installationVolume: number,
   tables: TightnessTables,
 ): number | null {
-  const bands = tables.permissibleLimits[fuelGas] ?? [];
-  const band = bands.find(b =>
-    installationVolume >= b.ivFrom && (b.ivTo === null || installationVolume <= b.ivTo));
-  return band ? band.maxDropMbar : null;
+  return permissibleBandFor(fuelGas, installationVolume, tables)?.maxDropMbar ?? null;
 }
 
 // ─── Assessment ─────────────────────────────────────────────────
@@ -376,8 +399,27 @@ export function assessTightnessTest(
     };
   }
 
-  const permissibleDropMbar = permissibleDropFor(input.fuelGas, volume.total, tables);
+  const band = permissibleBandFor(input.fuelGas, volume.total, tables);
   reasoning.push(`Installation Volume: ${volume.total} m³.`);
+
+  // A band may require no perceptible movement rather than permit a drop —
+  // the largest LPG band does — and that is stricter than the bands below it.
+  if (band?.noPerceptibleMovement) {
+    reasoning.push('That volume permits no perceptible movement at all.');
+    return {
+      verdict: 'fail',
+      summary: `Failed — an Installation Volume of ${volume.total} m³ permits no perceptible movement.`,
+      requiredActions: [
+        'Trace and repair the escape, or disconnect the installation from the gas supply and make it safe.',
+      ],
+      reasoning,
+      volume,
+      permissibleDropMbar: null,
+      testPressureMbar,
+    };
+  }
+
+  const permissibleDropMbar = band?.maxDropMbar ?? null;
 
   if (permissibleDropMbar === null) {
     return {
@@ -385,6 +427,7 @@ export function assessTightnessTest(
       summary: `No permissible limit held for an Installation Volume of ${volume.total} m³.`,
       requiredActions: [
         'Refer to the Permissible Limits table in IGEM/UP/1B Edition 4.',
+        'Note that the tables stop at 0.035 m³; above that this method does not apply.',
       ],
       reasoning,
       volume,

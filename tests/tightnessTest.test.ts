@@ -4,11 +4,13 @@ import {
   assessTightnessTest,
   calculateInstallationVolume,
   perceptibleThresholdMbar,
+  permissibleBandFor,
   permissibleDropFor,
   purgeVolume,
   type TightnessTables,
   type TightnessTestInput,
 } from '../src/utils/tightnessTest';
+import {IGEM_UP_1B_EDITION_4, MAX_TABLE_VOLUME_M3} from '../src/utils/tightnessTables';
 
 /**
  * The Edition 4 decision logic.
@@ -360,4 +362,98 @@ test('purge volume is one and a half times the installation volume', () => {
   // diameter used to determine it.
   assert.equal(purgeVolume(0.02), 0.03);
   assert.equal(purgeVolume(0), 0);
+});
+
+// ─── The real Edition 4 tables ──────────────────────────────────
+//
+// Transcribed from Registered Gas Engineer's reproduction of Tables 2, 3 and
+// 5, corroborated against Gas Safe ISU 133 Ed 2 for LPG. These assert the
+// transcription itself, so a typo in a safety figure fails here rather than on
+// a doorstep.
+
+test('natural gas bands match Table 3 exactly', () => {
+  const ng = (iv: number) => permissibleDropFor('natural_gas', iv, IGEM_UP_1B_EDITION_4);
+  assert.equal(ng(0.004), 8, '≤ 0.005 m³ → 8 mbar');
+  assert.equal(ng(0.005), 8, 'the bound is inclusive');
+  assert.equal(ng(0.0051), 4, '> 0.005 ≤ 0.010 → 4 mbar');
+  assert.equal(ng(0.010), 4);
+  assert.equal(ng(0.0101), 2.5, '> 0.010 ≤ 0.015 → 2.5 mbar');
+  assert.equal(ng(0.015), 2.5);
+  assert.equal(ng(0.0151), 1, '> 0.015 ≤ 0.035 → 1 mbar');
+  assert.equal(ng(0.035), 1);
+});
+
+test('LPG/air bands match Table 2', () => {
+  const air = (iv: number) => permissibleDropFor('lpg_air', iv, IGEM_UP_1B_EDITION_4);
+  assert.equal(air(0.02), 1.5, '≤ 0.025 m³ → 1.5 mbar');
+  assert.equal(air(0.025), 1.5);
+  assert.equal(air(0.03), 0.5, '> 0.025 ≤ 0.035 → 0.5 mbar');
+});
+
+test('LPG bands match Table 5, including the no-movement band', () => {
+  const lpg = (iv: number) => permissibleBandFor('lpg', iv, IGEM_UP_1B_EDITION_4);
+  assert.equal(lpg(0.002)?.maxDropMbar, 2);
+  assert.equal(lpg(0.004)?.maxDropMbar, 1);
+  assert.equal(lpg(0.008)?.maxDropMbar, 0.5);
+
+  // The largest band is stricter than the one below it, not softer.
+  const largest = lpg(0.02);
+  assert.equal(largest?.noPerceptibleMovement, true);
+  assert.equal(largest?.maxDropMbar, null);
+});
+
+test('a no-movement band fails a drop the band below would permit', () => {
+  // 0.4 mbar is inside the 0.5 mbar band, and not permitted above it.
+  const input: TightnessTestInput = {
+    fuelGas: 'lpg',
+    gaugeType: 'water',
+    installationType: 'existing_appliances',
+    meterType: 'X',
+    pipeSections: [],
+    letByMovementMbar: 0,
+    observedDropMbar: 0.4,
+    smellOfGas: false,
+  };
+  const tables = {
+    ...IGEM_UP_1B_EDITION_4,
+    meterVolume: {X: 0.02},
+  };
+  const result = assessTightnessTest(input, tables);
+  assert.equal(result.verdict, 'fail');
+  assert.match(result.summary, /permits no perceptible movement/);
+});
+
+test('every table stops at 0.035 m³', () => {
+  // Above that this method does not apply, and the engine must say so rather
+  // than extrapolate the last band upwards.
+  for (const fuel of ['natural_gas', 'lpg', 'lpg_air'] as const) {
+    assert.equal(
+      permissibleBandFor(fuel, 0.04, IGEM_UP_1B_EDITION_4), null,
+      `${fuel} should have no band above ${MAX_TABLE_VOLUME_M3} m³`,
+    );
+  }
+});
+
+test('the shipped tables carry their source', () => {
+  assert.match(IGEM_UP_1B_EDITION_4.source, /Edition 4/);
+  assert.match(IGEM_UP_1B_EDITION_4.source, /ISU 133/);
+});
+
+test('the volume figures are still missing, and that is visible', () => {
+  // Table 1 is not transcribed yet. Until it is, an Installation Volume
+  // cannot be computed, and the engine must refuse rather than assume zero.
+  assert.deepEqual(IGEM_UP_1B_EDITION_4.meterVolume, {});
+  assert.deepEqual(IGEM_UP_1B_EDITION_4.pipeVolumePerMetre, {});
+
+  const result = assessTightnessTest(
+    {
+      fuelGas: 'natural_gas', gaugeType: 'water',
+      installationType: 'existing_appliances',
+      meterType: 'U6', pipeSections: [{size: 'copper_22', length: 10}],
+      letByMovementMbar: 0, observedDropMbar: 3, smellOfGas: false,
+    },
+    IGEM_UP_1B_EDITION_4,
+  );
+  assert.equal(result.verdict, 'outside_tables');
+  assert.notEqual(result.verdict, 'pass');
 });
