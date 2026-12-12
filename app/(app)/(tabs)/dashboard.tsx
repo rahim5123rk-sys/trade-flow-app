@@ -50,6 +50,7 @@ import {formatRelativeDateLabel} from '../../../src/utils/dates';
 import {withQueryTimeout} from '../../../src/utils/withTimeout';
 import {recentFormTypes} from '../../../src/utils/recentForms';
 import {FormDefinition} from '../../../src/types/forms';
+import WhatsNew from '../../../components/WhatsNew';
 
 // ─── Dashboard Onboarding Tips ─────────────
 const ADMIN_TIPS: OnboardingTip[] = [
@@ -1231,6 +1232,10 @@ export default function DashboardScreen() {
         screenKey="dashboard"
         tips={isAdmin ? ADMIN_TIPS : WORKER_TIPS}
       />
+
+      {/* What changed since the last update. Keeps out of the way of the
+          first-run tour; see WhatsNew for how the two coordinate. */}
+      <WhatsNew />
 
       {/* Milestone gift modal — fires when a usage threshold is crossed */}
       <MilestoneGiftModal

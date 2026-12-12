@@ -27,6 +27,8 @@ import Animated, {FadeInDown} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import Onboarding, {OnboardingTip, resetAllOnboarding} from '../../../components/Onboarding';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {whatsNewStorageKey} from '../../../components/WhatsNew';
 import ProPaywallModal from '../../../components/ProPaywallModal';
 import {Colors, UI} from '../../../constants/theme';
 import {supabase} from '../../../src/config/supabase';
@@ -543,6 +545,13 @@ export default function SettingsScreen() {
           text: 'Replay',
           onPress: async () => {
             await resetAllOnboarding();
+            // The what's-new panel defers to the tour, so clearing one without
+            // the other would leave it suppressed for good.
+            try {
+              await AsyncStorage.removeItem(whatsNewStorageKey);
+            } catch {
+              /* Not worth failing the replay over. */
+            }
             router.replace('/(app)/dashboard' as any);
           },
         },
