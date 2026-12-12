@@ -39,6 +39,51 @@ export type FuelGas = 'natural_gas' | 'lpg' | 'lpg_air';
 export type GaugeType = 'water' | 'electronic';
 
 /**
+ * What counts as "no perceptible movement", in mbar.
+ *
+ * Quoted from Gas Safe Register ISU 133 (Edition 2, 15 April 2026):
+ *
+ *   "A movement of 0.25 mbar or less on a fluid (water) gauge is considered to
+ *    be 'not perceptible'."
+ *
+ *   "Where an electronic gauge is used, the pass criteria of 'no perceptible
+ *    movement' is considered to be a maximum of 0.25 mbar, except for those
+ *    gauges that read to one decimal place, where 'no perceptible movement' is
+ *    considered a maximum of 0.2 mbar."
+ *
+ * This matters more than it looks. Treating any reading above zero as movement
+ * would fail installations the standard calls gas tight — an electronic gauge
+ * showing 0.1 mbar of drift is a pass, not a leak.
+ */
+export function perceptibleThresholdMbar(
+  gaugeType: GaugeType,
+  electronicReadsOneDecimal?: boolean,
+): number {
+  if (gaugeType === 'electronic' && electronicReadsOneDecimal) return 0.2;
+  return 0.25;
+}
+
+/** Is a reading perceptible movement, as the standard defines it? */
+export function isPerceptibleMovement(
+  dropMbar: number,
+  gaugeType: GaugeType,
+  electronicReadsOneDecimal?: boolean,
+): boolean {
+  return dropMbar > perceptibleThresholdMbar(gaugeType, electronicReadsOneDecimal);
+}
+
+/**
+ * Purge volume, revised in Edition 4.
+ *
+ * ISU 133: "the updated procedures state that the installation volume (IV)
+ * needs to be calculated and the formula of PV = 1.5 x IV is applied on all
+ * installations". Previously meter size and pipe diameter determined it.
+ */
+export function purgeVolume(installationVolume: number): number {
+  return round(installationVolume * 1.5);
+}
+
+/**
  * What is connected, which decides which rule applies.
  *
  *  pipework_only       — no perceptible movement permitted
@@ -58,6 +103,8 @@ export interface PipeSection {
 export interface TightnessTestInput {
   fuelGas: FuelGas;
   gaugeType: GaugeType;
+  /** Electronic gauges reading to one decimal place use a 0.2 mbar threshold. */
+  electronicReadsOneDecimal?: boolean;
   installationType: InstallationType;
 
   /** A key into the tables' meterVolume map, e.g. 'U6'. */
@@ -234,7 +281,7 @@ export function assessTightnessTest(
     );
   }
 
-  if (input.letByMovementMbar > 0) {
+  if (isPerceptibleMovement(input.letByMovementMbar, input.gaugeType, input.electronicReadsOneDecimal)) {
     reasoning.push(`Let-by showed ${input.letByMovementMbar} mbar of movement.`);
     return {
       verdict: 'fail',
@@ -249,7 +296,7 @@ export function assessTightnessTest(
       testPressureMbar,
     };
   }
-  reasoning.push(`Let-by: no movement ${LET_BY_WINDOW}.`);
+  reasoning.push(`Let-by: no perceptible movement ${LET_BY_WINDOW}.`);
 
   if (input.observedDropMbar === null || input.observedDropMbar === undefined) {
     return incomplete(
@@ -258,9 +305,17 @@ export function assessTightnessTest(
     );
   }
 
+  const threshold = perceptibleThresholdMbar(input.gaugeType, input.electronicReadsOneDecimal);
+
   // ── No perceptible movement is a pass on any installation ──
-  if (input.observedDropMbar <= 0) {
-    reasoning.push('No perceptible movement of the gauge over 2 minutes.');
+  //
+  // "No perceptible movement" is a defined quantity, not zero: 0.25 mbar or
+  // less on a water gauge, and the same on an electronic one unless it reads
+  // to a single decimal place, where it is 0.2.
+  if (!isPerceptibleMovement(input.observedDropMbar, input.gaugeType, input.electronicReadsOneDecimal)) {
+    reasoning.push(
+      `${input.observedDropMbar} mbar is within the ${threshold} mbar that counts as no perceptible movement.`,
+    );
     return withSmellCheck({
       verdict: 'pass',
       summary: 'Gas tight — no perceptible movement of the gauge.',
@@ -378,7 +433,7 @@ export function assessTightnessTest(
     };
   }
 
-  if (input.pipeworkOnlyDropMbar > 0) {
+  if (isPerceptibleMovement(input.pipeworkOnlyDropMbar, input.gaugeType, input.electronicReadsOneDecimal)) {
     reasoning.push(`Pipework-only test moved ${input.pipeworkOnlyDropMbar} mbar.`);
     return {
       verdict: 'fail',

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   assessTightnessTest,
   calculateInstallationVolume,
+  perceptibleThresholdMbar,
   permissibleDropFor,
+  purgeVolume,
   type TightnessTables,
   type TightnessTestInput,
 } from '../src/utils/tightnessTest';
@@ -278,4 +280,84 @@ test('every verdict carries a reason and a next action unless it passed', () => 
       assert.ok(result.requiredActions.length > 0, `${result.verdict} needs an action`);
     }
   }
+});
+
+// ─── "No perceptible movement" is a defined quantity ───────────
+//
+// Gas Safe ISU 133 (Ed 2): 0.25 mbar or less on a fluid gauge is not
+// perceptible; the same on an electronic gauge, except those reading to one
+// decimal place, where it is 0.2 mbar.
+
+test('0.25 mbar or less on a water gauge is a pass, not a leak', () => {
+  // Treating anything above zero as movement would fail installations the
+  // standard calls gas tight.
+  for (const drop of [0, 0.1, 0.2, 0.25]) {
+    const result = assessTightnessTest(
+      {...base, gaugeType: 'water', observedDropMbar: drop},
+      TABLES,
+    );
+    assert.equal(result.verdict, 'pass', `${drop} mbar should be a pass`);
+  }
+});
+
+test('just over the threshold is perceptible', () => {
+  const result = assessTightnessTest(
+    {...base, gaugeType: 'water', observedDropMbar: 0.3, installationType: 'pipework_only'},
+    TABLES,
+  );
+  assert.equal(result.verdict, 'fail');
+});
+
+test('an electronic gauge reading to one decimal place uses 0.2 mbar', () => {
+  assert.equal(perceptibleThresholdMbar('electronic', true), 0.2);
+  assert.equal(perceptibleThresholdMbar('electronic', false), 0.25);
+  assert.equal(perceptibleThresholdMbar('water'), 0.25);
+
+  const borderline = {
+    ...base,
+    gaugeType: 'electronic' as const,
+    electronicReadsOneDecimal: true,
+    installationType: 'pipework_only' as const,
+    observedDropMbar: 0.25,
+  };
+  // 0.25 is within tolerance on a two-decimal gauge and over it on a
+  // one-decimal one.
+  assert.equal(assessTightnessTest(borderline, TABLES).verdict, 'fail');
+  assert.equal(
+    assessTightnessTest({...borderline, electronicReadsOneDecimal: false}, TABLES).verdict,
+    'pass',
+  );
+});
+
+test('the let-by threshold is the same definition', () => {
+  // A water gauge twitching 0.2 mbar on let-by is not a let-by.
+  const result = assessTightnessTest(
+    {...base, gaugeType: 'water', letByMovementMbar: 0.2},
+    TABLES,
+  );
+  assert.notEqual(result.verdict, 'fail');
+  assert.equal(
+    assessTightnessTest({...base, gaugeType: 'water', letByMovementMbar: 0.4}, TABLES).verdict,
+    'fail',
+  );
+});
+
+test('the pipework-only retest uses it too', () => {
+  const within = {...base, observedDropMbar: 3, gaugeType: 'water' as const};
+  assert.equal(
+    assessTightnessTest({...within, pipeworkOnlyDropMbar: 0.2}, TABLES).verdict,
+    'pass',
+    '0.2 mbar on pipework only is not perceptible movement',
+  );
+  assert.equal(
+    assessTightnessTest({...within, pipeworkOnlyDropMbar: 0.5}, TABLES).verdict,
+    'fail',
+  );
+});
+
+test('purge volume is one and a half times the installation volume', () => {
+  // Edition 4 applies PV = 1.5 x IV on all installations; meter size and pipe
+  // diameter used to determine it.
+  assert.equal(purgeVolume(0.02), 0.03);
+  assert.equal(purgeVolume(0), 0);
 });
