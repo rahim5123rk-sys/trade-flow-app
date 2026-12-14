@@ -210,6 +210,50 @@ const { isPro, isLoading, currentOffering, purchasePackage, restorePurchases } =
 
 ---
 
+## Widgets & Live Activities (iOS)
+
+Declared through `@bacons/apple-targets` so the target survives `expo prebuild`
+— `ios/` is gitignored and regenerated, so nothing added in Xcode by hand lasts.
+
+| Piece | Where |
+|---|---|
+| Widget extension target | `targets/widgets/` (`expo-target.config.js` declares it) |
+| Widget SwiftUI | `NextJobWidget.swift`, `NewCertificateWidget.swift`, `TightnessActivity.swift` |
+| Native bridge (local Expo module) | `modules/widget-bridge/` |
+| Pure logic + tests | `src/widgets/snapshot.ts`, `src/widgets/tightnessActivity.ts` |
+
+- **App Group**: `group.com.reezy95.gaspilot`, on both the app and the extension.
+  The app writes `widget.snapshot.v1` into it; the widget only ever reads that.
+  A widget cannot call Supabase — it wakes without a session.
+- **Published from** `fetchDashboardData()` in `(tabs)/dashboard.tsx`, which
+  refetches on focus. Cleared on sign-out in `AuthContext`.
+- **Deep links are real router paths** (`gaspilot://jobs/<id>`, `gaspilot://forms`),
+  so there is no redirect layer. `tests/widgetDeepLinks.test.ts` checks them
+  against the route tree.
+- **`TightnessAttributes.swift` exists twice on purpose** — the app and the
+  extension are separate targets. The copies must stay byte-identical;
+  `tests/tightnessAttributes.test.ts` fails if they drift.
+- **`modules/widget-bridge/ios/WidgetBridge.podspec` is load-bearing.** Without a
+  podspec, autolinking skips the module silently and every widget call becomes a
+  no-op.
+- **EAS needs the extension declared** in `app.json` under
+  `extra.eas.build.experimental.ios.appExtensions` or signing fails.
+- Extension deployment target is **17.0**; the app's is 15.1, which is why
+  `TightnessAttributes` carries `@available(iOS 16.1, *)`.
+
+### Building
+
+- `expo prebuild` is **not idempotent** with apple-targets: a second run over an
+  existing target throws `Cannot read properties of undefined (reading
+  'removeFromProject')`. Always `--clean`.
+- `pod install` **cannot run on this Mac** — Xcode is older than RN 0.81
+  requires ("Please upgrade XCode"). Use `--no-install` locally; native builds
+  happen on EAS.
+- Widgets are native. They do **not** ship over `eas update` — this needs a new
+  build.
+
+---
+
 ## Navigation
 
 - **Tab bar**: Uses iOS 26 `NativeTabs` from `expo-router/unstable-native-tabs` (`app/(app)/(tabs)/_layout.tsx`). Do NOT replace with standard `Tabs` — the user wants the native iOS 26 look.
