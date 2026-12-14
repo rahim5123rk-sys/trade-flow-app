@@ -233,6 +233,14 @@ export default function ToolboxScreen() {
                 isDark={isDark}
               />
               <ToolRow
+                label="Tightness Test"
+                description="Installation volume and permissible drop to IGEM/UP/1B Edition 4."
+                icon="git-compare-outline"
+                onPress={() => router.push('/toolbox/tightness-test' as any)}
+                theme={theme}
+                isDark={isDark}
+              />
+              <ToolRow
                 label="Fault Finder"
                 description="Diagnose boiler faults by code or follow a step-by-step flowchart."
                 icon="construct-outline"

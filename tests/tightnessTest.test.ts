@@ -506,3 +506,33 @@ test('a pipe size with no figure still refuses rather than assuming zero', () =>
   );
   assert.equal(result.verdict, 'outside_tables');
 });
+
+// ─── Where the calculator is allowed to live ────────────────────
+
+test('the calculator is in the toolbox and on no form', () => {
+  // It is a working aid, not a record. A calculator wired into a certificate
+  // would put its own arithmetic on a signed safety document, and the
+  // engineer's signature would be covering a result nobody checked — doubly
+  // wrong while the volume figures are corroborated rather than verified.
+  const {readdirSync, readFileSync, statSync} = require('node:fs');
+  const {join} = require('node:path');
+  const appDir = new URL('../app', import.meta.url).pathname;
+
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/.test(entry)) continue;
+      const source = readFileSync(full, 'utf8');
+      if (!/utils\/tightness(Test|Tables)/.test(source)) continue;
+      if (!full.includes('/toolbox/')) offenders.push(full.replace(appDir, 'app'));
+    }
+  };
+  walk(appDir);
+
+  assert.deepEqual(
+    offenders, [],
+    `the tightness calculator must stay in the toolbox:\n${offenders.join('\n')}`,
+  );
+});
