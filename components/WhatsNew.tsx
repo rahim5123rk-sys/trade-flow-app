@@ -28,7 +28,7 @@ import {useAppTheme} from '../src/context/ThemeContext';
  * version number would need maintaining in two places and this is the thing
  * engineers actually recognise.
  */
-const RELEASE_ID = '2026-12-12';
+const RELEASE_ID = '2026-12-14';
 const seenKey = (id: string) => `@whats_new_seen_${id}`;
 const DASHBOARD_TOUR_KEY = '@onboarding_seen_dashboard';
 
@@ -40,6 +40,21 @@ interface Item {
 
 const ITEMS: Item[] = [
   {
+    icon: 'apps-outline',
+    title: 'Widgets for your home screen',
+    body: 'Hold down on your home screen, tap the + and search GasPilot. Your next job — when it is, who it is and where — plus a shortcut straight into a new certificate, job, invoice or quote. There are Lock Screen ones too.',
+  },
+  {
+    icon: 'timer-outline',
+    title: 'The tightness timer follows you',
+    body: 'Start the 2-minute timer on a form and it carries on in the Dynamic Island and on your Lock Screen, so you can pocket the phone and watch the gauge.',
+  },
+  {
+    icon: 'calculator-outline',
+    title: 'Tightness test calculator',
+    body: 'In the Toolbox. Fuel, gauge, meter and pipework in, permissible drop out — worked to IGEM/UP/1B Edition 4, the standard that replaces Edition 3 in September 2026.',
+  },
+  {
     icon: 'receipt-outline',
     title: 'Invoice straight from a certificate',
     body: 'Open any gas form and tap Create invoice from this. The landlord, the property and a description of the work are filled in for you.',
@@ -50,19 +65,9 @@ const ITEMS: Item[] = [
     body: 'Your diary, jobs, invoices and customers in a browser at gaspilotapp.com — easier for invoicing and editing on a laptop. Jobs and invoices are editable there now, and you can mark things Sent or Paid in one tap.',
   },
   {
-    icon: 'flash-outline',
-    title: 'Your usual certificate on the home screen',
-    body: 'Quick Actions now shows the form you last issued, so your most common job is one tap instead of two.',
-  },
-  {
-    icon: 'mail-outline',
-    title: 'Emails say which property',
-    body: 'Certificate emails now lead with the address rather than the reference, so a landlord with ten properties knows which one it is.',
-  },
-  {
-    icon: 'shield-checkmark-outline',
-    title: 'Address fixes',
-    body: 'The site address no longer overwrites the landlord\'s, invoices stop repeating the street line, and placeholder customer names like "Homeowner" save properly.',
+    icon: 'checkmark-done-outline',
+    title: 'Smaller fixes',
+    body: 'Certificate emails lead with the property rather than the reference. Quick Actions shows the form you last issued. The site address no longer overwrites the landlord\'s, invoices stop repeating the street line, and placeholder names like "Homeowner" save properly.',
   },
 ];
 

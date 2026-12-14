@@ -132,3 +132,26 @@ test('every stage has a label and a line of detail', () => {
     assert.ok(spec.seconds > 0);
   }
 });
+
+// ─── Resuming ───────────────────────────────────────────────────
+
+test('resuming puts the real remainder on the Lock Screen, not a fresh 2:00', () => {
+  // The on-screen stopwatch can be paused. Starting the activity again with a
+  // full two minutes would have the Island disagree with the phone in the
+  // engineer's hand.
+  const {state} = startActivity({now: NOW, remainingMs: 74000});
+
+  assert.equal(state.endsAt - state.startedAt, 74000);
+  assert.equal(secondsRemaining(state, NOW), 74);
+});
+
+test('a remainder of nothing is already complete, not negative', () => {
+  const {state} = startActivity({now: NOW, remainingMs: -5000});
+  assert.equal(state.endsAt, NOW);
+  assert.equal(isComplete(state, NOW), true);
+});
+
+test('an unspecified remainder still means the full stage', () => {
+  assert.equal(stateFor(['test'], 'test', NOW)?.endsAt, NOW + 120000);
+  assert.equal(stateFor(['test'], 'test', NOW, undefined)?.endsAt, NOW + 120000);
+});

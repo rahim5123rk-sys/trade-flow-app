@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {clearSnapshot, endAllTightnessTests} from '../../modules/widget-bridge';
 import {Session, User} from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import {router} from 'expo-router';
@@ -516,6 +517,12 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
         ...keys.filter((k) => k.startsWith('@gaspilot_is_pro_cached:')),
       ];
       await AsyncStorage.multiRemove(toRemove).catch(() => { });
+
+      // Widgets live outside the app and survive sign-out. Leaving them up
+      // would show the next person to pick up the phone this engineer's jobs,
+      // customer names and numbers, on a locked screen.
+      clearSnapshot();
+      await endAllTightnessTests();
     } catch (e) {
       console.error('Sign out error:', e);
     }

@@ -14,11 +14,24 @@
 // At 2 minutes the chip turns green and a soft haptic fires, but nothing else
 // changes - the engineer still ticks the Yes/No/N/A control themselves based
 // on the actual gauge reading.
+//
+// Starting it also starts a Live Activity, so the countdown carries on in the
+// Dynamic Island and on the Lock Screen. That is the whole point of timing it
+// here: both hands are on the gauge, and the phone goes in a pocket or on top
+// of the boiler the moment the clock starts. The activity is a mirror, never a
+// source - if Live Activities are off, or this is Android, everything below
+// still works exactly as it did.
 
 import {Ionicons} from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  completeTightnessTest,
+  endTightnessTest,
+  startTightnessTest,
+  type RunningTest,
+} from '../../modules/widget-bridge';
 import {useAppTheme} from '../../src/context/ThemeContext';
 
 const TARGET_SECONDS = 120; // Two minutes.
@@ -48,6 +61,16 @@ export function TightnessTestStopwatch({
   const baseMsRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const targetFiredRef = useRef(false);
+  // The Live Activity mirroring this timer, if one could be started.
+  const activityRef = useRef<RunningTest | null>(null);
+
+  // Nothing should outlive the screen: leaving a countdown on the Lock Screen
+  // after the engineer has moved on is worse than never showing one.
+  useEffect(() => () => {
+    const running = activityRef.current;
+    activityRef.current = null;
+    if (running) void endTightnessTest(running);
+  }, []);
 
   // Tick while running. We compute elapsed from a wall-clock anchor rather
   // than incrementing a counter, so the timer stays accurate if the JS thread
@@ -68,6 +91,12 @@ export function TightnessTestStopwatch({
         targetFiredRef.current = true;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         setState('done');
+        const running = activityRef.current;
+        activityRef.current = null;
+        // Left on the Lock Screen for a couple of minutes: the haptic is easy
+        // to miss through a jacket, and the engineer should be able to look
+        // and see it finished rather than find nothing there.
+        if (running) void completeTightnessTest(running);
       }
     }, 250);
     return () => {
@@ -79,14 +108,31 @@ export function TightnessTestStopwatch({
   }, [state]);
 
   const start = useCallback(() => {
-    startedAtRef.current = Date.now();
+    const now = Date.now();
+    startedAtRef.current = now;
     baseMsRef.current = elapsedMs; // resume from where we paused (0 if idle)
     targetFiredRef.current = elapsedMs >= TARGET_SECONDS * 1000;
     setState('running');
     Haptics.selectionAsync().catch(() => {});
+
+    // Resuming carries the real remainder across, so the Island and the screen
+    // never show two different clocks.
+    void startTightnessTest({
+      now,
+      remainingMs: TARGET_SECONDS * 1000 - elapsedMs,
+    }).then((running) => {
+      if (running) activityRef.current = running;
+    });
   }, [elapsedMs]);
 
   const pause = useCallback(() => {
+    // A paused activity would keep counting down in the Island — ActivityKit
+    // has no notion of a held timer — so it goes, and resuming starts a fresh
+    // one from the remainder.
+    const running = activityRef.current;
+    activityRef.current = null;
+    if (running) void endTightnessTest(running);
+
     if (startedAtRef.current != null) {
       baseMsRef.current = baseMsRef.current + (Date.now() - startedAtRef.current);
     }
@@ -96,6 +142,10 @@ export function TightnessTestStopwatch({
   }, []);
 
   const reset = useCallback(() => {
+    const running = activityRef.current;
+    activityRef.current = null;
+    if (running) void endTightnessTest(running);
+
     startedAtRef.current = null;
     baseMsRef.current = 0;
     targetFiredRef.current = false;

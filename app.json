@@ -28,7 +28,8 @@
         "SKAdNetworkItems": [
           { "SKAdNetworkIdentifier": "v9wttpbfk9.skadnetwork" },
           { "SKAdNetworkIdentifier": "n38lu8286q.skadnetwork" }
-        ]
+        ],
+        "NSSupportsLiveActivities": true
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -59,6 +60,11 @@
               "35F9.1"
             ]
           }
+        ]
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.reezy95.gaspilot"
         ]
       }
     },
@@ -121,6 +127,12 @@
           "autoLogAppEventsEnabled": true,
           "advertiserIDCollectionEnabled": false
         }
+      ],
+      [
+        "@bacons/apple-targets",
+        {
+          "appleTeamId": "HPJUVGX444"
+        }
       ]
     ],
     "experiments": {
@@ -130,7 +142,24 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "74768981-1aad-48b8-9f3b-01da345a72ab"
+        "projectId": "74768981-1aad-48b8-9f3b-01da345a72ab",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "GasPilotWidgets",
+                  "bundleIdentifier": "com.reezy95.gaspilot.widget",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.reezy95.gaspilot"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
       }
     },
     "owner": "reezy95"

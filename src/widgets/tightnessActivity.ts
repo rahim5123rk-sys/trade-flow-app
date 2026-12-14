@@ -45,7 +45,7 @@ export const STAGES: Record<Stage, StageSpec> = {
   test: {
     stage: 'test',
     label: 'Tightness test',
-    detail: 'Watch the gauge',
+    detail: 'Under test',
     seconds: 120,
   },
 };
@@ -79,22 +79,32 @@ export function sequenceFor(options?: {letBy?: boolean; stabilise?: boolean}): S
   return stages;
 }
 
-/** The state to hand ActivityKit when a stage begins. */
+/**
+ * The state to hand ActivityKit when a stage begins.
+ *
+ * `remainingMs` is for resuming: the on-screen stopwatch can be paused, and
+ * picking it up again has to put the real remainder on the Lock Screen rather
+ * than a fresh two minutes.
+ */
 export function stateFor(
   sequence: Stage[],
   stage: Stage,
   startedAt: number,
+  remainingMs?: number,
 ): ActivityState | null {
   const index = sequence.indexOf(stage);
   if (index === -1) return null;
 
   const spec = STAGES[stage];
+  const duration = remainingMs != null
+    ? Math.max(0, Math.round(remainingMs))
+    : spec.seconds * 1000;
   return {
     stage,
     label: spec.label,
     detail: spec.detail,
     startedAt,
-    endsAt: startedAt + spec.seconds * 1000,
+    endsAt: startedAt + duration,
     step: index + 1,
     stepCount: sequence.length,
     nextStage: sequence[index + 1] ?? null,
@@ -102,10 +112,12 @@ export function stateFor(
 }
 
 export function startActivity(
-  options?: {letBy?: boolean; stabilise?: boolean; now?: number},
+  options?: {letBy?: boolean; stabilise?: boolean; now?: number; remainingMs?: number},
 ): {sequence: Stage[]; state: ActivityState} {
   const sequence = sequenceFor(options);
-  const state = stateFor(sequence, sequence[0], options?.now ?? Date.now())!;
+  const state = stateFor(
+    sequence, sequence[0], options?.now ?? Date.now(), options?.remainingMs,
+  )!;
   return {sequence, state};
 }
 

@@ -51,6 +51,8 @@ import {withQueryTimeout} from '../../../src/utils/withTimeout';
 import {recentFormTypes} from '../../../src/utils/recentForms';
 import {FormDefinition} from '../../../src/types/forms';
 import WhatsNew from '../../../components/WhatsNew';
+import {publishSnapshot} from '../../../modules/widget-bridge';
+import type {SnapshotJob} from '../../../src/widgets/snapshot';
 
 // ─── Dashboard Onboarding Tips ─────────────
 const ADMIN_TIPS: OnboardingTip[] = [
@@ -755,7 +757,14 @@ export default function DashboardScreen() {
       if (jobsError) console.error('Error fetching dashboard jobs:', jobsError);
       if (documentsError) console.error('Error fetching dashboard renewals:', documentsError);
 
-      if (jobsData) setAllJobs(jobsData as any);
+      if (jobsData) {
+        setAllJobs(jobsData as any);
+        // Hand the home screen and Lock Screen widgets the same list. This
+        // query is already everything they need — this engineer's jobs, from
+        // the start of today, in time order — so there is nothing extra to
+        // fetch, and the widgets go stale only when the dashboard does.
+        publishSnapshot(jobsData as SnapshotJob[]);
+      }
       if (documentsData) setDocuments(documentsData as Document[]);
 
       // Pending jobs for workers
