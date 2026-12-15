@@ -1,0 +1,33 @@
+Widgets, and a tightness test timer that follows you.
+
+HOME SCREEN AND LOCK SCREEN WIDGETS
+Your next job on your home screen — when it is, who it is, and where. Tap the
+address for directions, tap the name to call ahead. There's a Lock Screen
+version too, and a second widget that drops you straight into a new
+certificate, job, invoice or quote.
+
+TIGHTNESS TEST TIMER IN THE DYNAMIC ISLAND
+Start the 2-minute timer on any gas form and the countdown carries on in the
+Dynamic Island and on your Lock Screen. Pocket the phone, watch the gauge.
+
+TIGHTNESS TEST CALCULATOR
+In the Toolbox. Fuel type, gauge, meter and pipework in — permissible pressure
+drop out. Worked to IGEM/UP/1B Edition 4, the standard replacing Edition 3 in
+September 2026. It tells you when a reading falls outside the published tables
+rather than guessing.
+
+INVOICE STRAIGHT FROM A CERTIFICATE
+Open any finished gas form and tap Create invoice from this. The landlord, the
+property and a description of the work are filled in for you.
+
+GASPILOT FOR WEB
+Your diary, jobs, invoices and customers in a browser at gaspilotapp.com.
+Easier for invoicing on a laptop — jobs and invoices are editable there, and
+you can mark things Sent or Paid in one tap.
+
+ALSO FIXED
+Certificate emails now lead with the property rather than the reference, so a
+landlord with ten houses knows which one it is. Quick Actions shows the form
+you last issued. The site address no longer overwrites the landlord's,
+invoices stop repeating the street line, and placeholder customer names like
+"Homeowner" save properly.
