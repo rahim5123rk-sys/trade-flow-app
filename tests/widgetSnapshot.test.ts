@@ -209,3 +209,51 @@ test('every relative label is capitalised, including the handwritten ones', () =
     assert.equal(first, first.toUpperCase(), `"${label}" starts lower case`);
   }
 });
+
+// ─── The run behind the next one ────────────────────────────────
+
+test('the jobs after the next one come through, in order', () => {
+  // The large widget had its content in the top third and nothing below it.
+  const snap = buildWidgetSnapshot([
+    job({id: 'a', scheduled_date: at(9, 0)}),
+    job({id: 'b', scheduled_date: at(11, 30)}),
+    job({id: 'c', scheduled_date: at(14, 0)}),
+  ], NOW);
+
+  assert.equal(snap.nextJob?.id, 'a');
+  assert.deepEqual(snap.upcoming.map(j => j.id), ['b', 'c']);
+});
+
+test('the run never repeats the job already shown as the hero', () => {
+  const snap = buildWidgetSnapshot([job({id: 'only', scheduled_date: at(9, 0)})], NOW);
+  assert.equal(snap.nextJob?.id, 'only');
+  assert.deepEqual(snap.upcoming, []);
+});
+
+test('the run stops at four, however many are booked', () => {
+  const many = Array.from({length: 12}, (_, i) =>
+    job({id: `j${i}`, scheduled_date: at(8 + i, 0)}));
+  const snap = buildWidgetSnapshot(many, NOW);
+  assert.equal(snap.upcoming.length, 4);
+});
+
+test('finished jobs stay out of the run too', () => {
+  const snap = buildWidgetSnapshot([
+    job({id: 'a', scheduled_date: at(9, 0)}),
+    job({id: 'done', scheduled_date: at(10, 0), status: 'complete'}),
+    job({id: 'b', scheduled_date: at(11, 0)}),
+  ], NOW);
+  assert.deepEqual(snap.upcoming.map(j => j.id), ['b']);
+});
+
+test('a label that already carries the time says so', () => {
+  // "Tomorrow 10:00" with a second "10:00" underneath it is what the medium
+  // widget was showing.
+  const tomorrow = buildWidgetSnapshot([job({scheduled_date: at(10, 0, 1)})], NOW);
+  assert.equal(tomorrow.nextJob?.relative, 'Tomorrow 10:00');
+  assert.equal(tomorrow.nextJob?.relativeIncludesTime, true);
+
+  const soon = buildWidgetSnapshot([job({scheduled_date: at(8, 50)})], NOW);
+  assert.equal(soon.nextJob?.relative, 'In 15 min');
+  assert.equal(soon.nextJob?.relativeIncludesTime, false);
+});

@@ -25,11 +25,14 @@ struct NextJob: Codable {
   var address: String = ""
   var mapsQuery: String = ""
   var title: String = ""
+  /// Whether `relative` already contains `time`. See the TypeScript side.
+  var relativeIncludesTime: Bool = false
 
   init(
     id: String = "", time: String = "", relative: String = "", today: Bool = true,
     customer: String = "", phone: String = "", address: String = "",
-    mapsQuery: String = "", title: String = ""
+    mapsQuery: String = "", title: String = "",
+    relativeIncludesTime: Bool = false
   ) {
     self.id = id
     self.time = time
@@ -40,6 +43,7 @@ struct NextJob: Codable {
     self.address = address
     self.mapsQuery = mapsQuery
     self.title = title
+    self.relativeIncludesTime = relativeIncludesTime
   }
 
   init(from decoder: Decoder) throws {
@@ -53,6 +57,8 @@ struct NextJob: Codable {
     address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
     mapsQuery = try c.decodeIfPresent(String.self, forKey: .mapsQuery) ?? ""
     title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+    relativeIncludesTime =
+      try c.decodeIfPresent(Bool.self, forKey: .relativeIncludesTime) ?? false
   }
 }
 
@@ -60,16 +66,19 @@ struct Snapshot: Codable {
   var version: Int = 1
   var generatedAt: Double = 0
   var nextJob: NextJob?
+  /// The run behind the hero. Only the large family has room for it.
+  var upcoming: [NextJob] = []
   var remainingToday: Int = 0
   var emptyReason: String?
 
   init(
     version: Int = 1, generatedAt: Double = 0, nextJob: NextJob? = nil,
-    remainingToday: Int = 0, emptyReason: String? = nil
+    upcoming: [NextJob] = [], remainingToday: Int = 0, emptyReason: String? = nil
   ) {
     self.version = version
     self.generatedAt = generatedAt
     self.nextJob = nextJob
+    self.upcoming = upcoming
     self.remainingToday = remainingToday
     self.emptyReason = emptyReason
   }
@@ -79,6 +88,7 @@ struct Snapshot: Codable {
     version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
     generatedAt = try c.decodeIfPresent(Double.self, forKey: .generatedAt) ?? 0
     nextJob = try c.decodeIfPresent(NextJob.self, forKey: .nextJob)
+    upcoming = try c.decodeIfPresent([NextJob].self, forKey: .upcoming) ?? []
     remainingToday = try c.decodeIfPresent(Int.self, forKey: .remainingToday) ?? 0
     emptyReason = try c.decodeIfPresent(String.self, forKey: .emptyReason)
   }
@@ -96,8 +106,17 @@ struct Snapshot: Codable {
       phone: "07700900123",
       address: "8 Mill Lane, Leeds, LS1 4AB",
       mapsQuery: "8 Mill Lane, Leeds, LS1 4AB",
-      title: "Annual boiler service"
+      title: "Annual boiler service",
+      relativeIncludesTime: false
     ),
+    upcoming: [
+      NextJob(id: "p2", time: "11:30", relative: "11:30", today: true,
+              customer: "Mr Okafor", address: "2 Elm Road, Leeds",
+              title: "Landlord gas safety"),
+      NextJob(id: "p3", time: "14:00", relative: "14:00", today: true,
+              customer: "Ms Whitfield", address: "14 Carr Lane, Leeds",
+              title: "Boiler service"),
+    ],
     remainingToday: 3,
     emptyReason: nil
   )
@@ -112,7 +131,7 @@ struct Snapshot: Codable {
       // Never written, or written by a newer app than this widget
       // understands. An empty snapshot renders the "nothing booked" state,
       // which is honest, rather than a blank rectangle.
-      return Snapshot(version: 1, generatedAt: 0, nextJob: nil,
+      return Snapshot(version: 1, generatedAt: 0, nextJob: nil, upcoming: [],
                       remainingToday: 0, emptyReason: "none_scheduled")
     }
     return decoded

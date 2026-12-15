@@ -31,6 +31,16 @@ export interface WidgetNextJob {
   id: string;
   /** "09:00" — the wall-clock time, for the hero line. */
   time: string;
+  /**
+   * Whether `relative` already contains the clock time.
+   *
+   * "Tomorrow 10:00" does; "In 25 min" does not. The widget showed both side
+   * by side, so a job tomorrow read "Tomorrow 10:00" with a second "10:00"
+   * underneath it. Sniffing for a colon in Swift would work and would be a
+   * lie waiting to happen the first time a label contains one for another
+   * reason, so the decision is made here, where the label is built.
+   */
+  relativeIncludesTime: boolean;
   /** "in 25 min", "tomorrow", "now" — what the widget actually shows large. */
   relative: string;
   /** True when the job is today, which changes how the widget reads. */
@@ -50,6 +60,14 @@ export interface WidgetSnapshot {
   version: 1;
   generatedAt: number;
   nextJob: WidgetNextJob | null;
+  /**
+   * The next few jobs after this one.
+   *
+   * The large widget had its content in the top third and two thirds of
+   * nothing underneath. This is what fills it: a run of what is coming, which
+   * is the only thing a widget that size can offer over the medium one.
+   */
+  upcoming: WidgetNextJob[];
   /** Jobs still to come today, including the next one. */
   remainingToday: number;
   /** Shown when there is no next job at all. */
@@ -188,32 +206,42 @@ export function buildWidgetSnapshot(
       version: 1,
       generatedAt: now,
       nextJob: null,
+      upcoming: [],
       remainingToday: 0,
       emptyReason: hadJobsToday ? 'day_done' : 'none_scheduled',
     };
   }
-
-  const snapshot = next.customer_snapshot;
-  const customer = text(snapshot?.name) || 'No customer';
-  const display = addressLine(snapshot, customer);
 
   return {
     version: 1,
     generatedAt: now,
     remainingToday,
     emptyReason: null,
-    nextJob: {
-      id: next.id,
-      time: formatTime(next.scheduled_date!),
-      relative: relativeLabel(next.scheduled_date!, now),
-      today: isSameDay(next.scheduled_date!, now),
-      customer,
-      phone: text(snapshot?.phone),
-      address: display,
-      // Maps gets the full thing even when the display line was suppressed as
-      // a duplicate of the customer name — it still needs somewhere to go.
-      mapsQuery: addressLine(snapshot) || customer,
-      title: text(next.title) || 'Job',
-    },
+    nextJob: toWidgetJob(next, now),
+    // The first is the hero; these are the run behind it. Four is what the
+    // large widget has room for without the rows becoming unreadable.
+    upcoming: upcoming.slice(1, 5).map(job => toWidgetJob(job, now)),
+  };
+}
+
+function toWidgetJob(job: SnapshotJob, now: number): WidgetNextJob {
+  const snapshot = job.customer_snapshot;
+  const customer = text(snapshot?.name) || 'No customer';
+  const time = formatTime(job.scheduled_date!);
+  const relative = relativeLabel(job.scheduled_date!, now);
+
+  return {
+    id: job.id,
+    time,
+    relative,
+    relativeIncludesTime: relative.includes(time),
+    today: isSameDay(job.scheduled_date!, now),
+    customer,
+    phone: text(snapshot?.phone),
+    address: addressLine(snapshot, customer),
+    // Maps gets the full thing even when the display line was suppressed as a
+    // duplicate of the customer name — it still needs somewhere to go.
+    mapsQuery: addressLine(snapshot) || customer,
+    title: text(job.title) || 'Job',
   };
 }

@@ -103,7 +103,8 @@ struct NextJobSmall: View {
         Mark(height: 14)
       }
       Hero(value: job.relative, size: 25)
-      Spacer(minLength: 2)
+      // No Spacer here. It pushed the name to the bottom edge and left a hole
+      // in the middle of a tile that is already short of room.
       Text(job.customer)
         .font(.clash(15))
         .lineLimit(1)
@@ -122,8 +123,9 @@ struct NextJobSmall: View {
           .foregroundStyle(.tertiary)
           .lineLimit(job.title.isEmpty ? 2 : 1)
       }
+      Spacer(minLength: 0)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 
@@ -132,49 +134,89 @@ struct NextJobMedium: View {
   let job: NextJob
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: 14) {
-        VStack(alignment: .leading, spacing: 2) {
-          Eyebrow(text: job.today ? "Next job" : "Next")
-          Hero(value: job.relative, size: 27)
+    // Full width, not a narrow column beside the detail. The hero used to sit
+    // in a fixed 106pt frame, which "Tomorrow 10:00" does not fit in at any
+    // legible size — it truncated to "tomorrow…", losing the one fact the
+    // widget exists to carry.
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .firstTextBaseline) {
+        Eyebrow(text: job.today ? "Next job" : "Next")
+        Spacer()
+        // Only when the hero is not already saying it.
+        if !job.relativeIncludesTime {
           Text(job.time)
-            .font(.ticking(12, weight: .medium))
+            .font(.ticking(12, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(.secondary)
         }
-        .frame(width: 106, alignment: .leading)
+        Mark(height: 14)
+      }
 
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(alignment: .top) {
-            Text(job.customer)
-              .font(.clash(17))
-              .lineLimit(1)
-            Spacer(minLength: 4)
-            Mark(height: 15)
-          }
-          Text(job.title)
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-          if !job.address.isEmpty {
-            Label(job.address, systemImage: "location.fill")
-              .font(.system(size: 11))
-              .foregroundStyle(.secondary)
-              .lineLimit(2)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+      Hero(value: job.relative, size: 28)
+
+      Text(job.customer)
+        .font(.clash(16))
+        .lineLimit(1)
+
+      if !job.title.isEmpty {
+        Text(job.title)
+          .font(.system(size: 12))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+
+      if !job.address.isEmpty {
+        Label(job.address, systemImage: "location.fill")
+          .font(.system(size: 11))
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
       }
 
       Spacer(minLength: 0)
 
       if snapshot.remainingToday > 1 {
         Text("then \(snapshot.remainingToday - 1) more today")
-          .font(.system(size: 11, weight: .medium))
+          .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(.tertiary)
       }
     }
-    .frame(maxHeight: .infinity, alignment: .top)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+/// One line of the run behind the hero, on the large widget.
+private struct UpcomingRow: View {
+  let job: NextJob
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Text(job.time)
+        .font(.ticking(13, weight: .semibold))
+        .monospacedDigit()
+        .foregroundStyle(Color("WidgetAccent"))
+        .frame(width: 46, alignment: .leading)
+
+      VStack(alignment: .leading, spacing: 1) {
+        Text(job.customer)
+          .font(.system(size: 13, weight: .semibold))
+          .lineLimit(1)
+        if !job.title.isEmpty {
+          Text(job.title)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+
+      Spacer(minLength: 0)
+
+      if !job.today {
+        Text(job.relative)
+          .font(.system(size: 10, weight: .medium))
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
+      }
+    }
   }
 }
 
@@ -183,44 +225,52 @@ struct NextJobLarge: View {
   let job: NextJob
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    // The large widget used to show exactly what the medium one does, in
+    // bigger type, with two thirds of the tile empty underneath. The run of
+    // jobs behind the hero is the only thing this size can offer that the
+    // medium cannot, so that is what fills it.
+    VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
-        Eyebrow(text: "Next job")
+        Eyebrow(text: job.today ? "Next job" : "Next")
         Spacer()
-        Text(job.time)
-          .font(.ticking(13, weight: .semibold))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
+        if !job.relativeIncludesTime {
+          Text(job.time)
+            .font(.ticking(13, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
         Mark(height: 17)
       }
 
       Text(job.relative)
-        .font(.clash(40))
+        .font(.clash(36))
         .foregroundStyle(Color("WidgetAccent"))
         .minimumScaleFactor(0.5)
         .lineLimit(1)
 
       Divider()
 
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 7) {
         // Tap-to-call. "Running ten minutes behind" is the most common call an
         // engineer makes, and it is otherwise four taps into the app.
         if !job.phone.isEmpty {
           Link(destination: URL(string: "tel://\(job.phone.filter { !$0.isWhitespace })")!) {
             Label(job.customer, systemImage: "phone.fill")
-              .font(.clash(19))
+              .font(.clash(18))
               .lineLimit(1)
           }
         } else {
           Text(job.customer)
-            .font(.clash(19))
+            .font(.clash(18))
             .lineLimit(1)
         }
 
-        Text(job.title)
-          .font(.system(size: 13))
-          .foregroundStyle(.secondary)
-          .lineLimit(2)
+        if !job.title.isEmpty {
+          Text(job.title)
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
 
         if !job.mapsQuery.isEmpty {
           let query = job.mapsQuery.addingPercentEncoding(
@@ -228,21 +278,30 @@ struct NextJobLarge: View {
           Link(destination: URL(string: "maps://?q=\(query)")!) {
             Label(job.address.isEmpty ? job.mapsQuery : job.address,
                   systemImage: "location.fill")
-              .font(.system(size: 13))
+              .font(.system(size: 12.5))
               .lineLimit(2)
           }
         }
       }
 
-      Spacer(minLength: 0)
+      if !snapshot.upcoming.isEmpty {
+        Divider()
+          .padding(.top, 2)
+        Text("Then")
+          .font(.clash(10))
+          .tracking(1.0)
+          .foregroundStyle(.secondary)
 
-      if snapshot.remainingToday > 1 {
-        Text("then \(snapshot.remainingToday - 1) more today")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(.tertiary)
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(snapshot.upcoming.prefix(4), id: \.id) { next in
+            UpcomingRow(job: next)
+          }
+        }
       }
+
+      Spacer(minLength: 0)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
 
