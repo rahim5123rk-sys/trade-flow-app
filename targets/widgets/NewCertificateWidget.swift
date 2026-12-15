@@ -43,7 +43,7 @@ private struct Action: View {
           .font(.system(size: 19, weight: .semibold))
           .foregroundStyle(Color("WidgetAccent"))
         Text(title)
-          .font(.system(size: 11, weight: .semibold))
+          .font(.clash(11))
           .multilineTextAlignment(.center)
           .lineLimit(2)
           .minimumScaleFactor(0.8)
@@ -79,10 +79,11 @@ struct NewCertificateWidgetView: View {
             .font(.system(size: 30, weight: .semibold))
             .foregroundStyle(Color("WidgetAccent"))
           Text("New certificate")
-            .font(.system(size: 14, weight: .semibold))
+            .font(.clash(15))
             .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) { Mark(height: 14) }
       }
     }
     .containerBackground(.fill.tertiary, for: .widget)

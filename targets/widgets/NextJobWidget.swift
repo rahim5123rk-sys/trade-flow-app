@@ -5,9 +5,13 @@ import SwiftUI
 //
 // Read at arm's length, in daylight, often through a windscreen. That shapes
 // everything: the relative time is the hero because "09:00" makes you do
-// arithmetic mid-morning and "in 25 min" does not, the type is large and
-// tabular, and there is no decoration competing with the three facts that
-// matter — when, who, where.
+// arithmetic mid-morning and "in 25 min" does not, the type is large, and
+// nothing decorative competes with the three facts that matter — when, who,
+// where.
+//
+// "Next" is not "today". If nothing is left today the widget rolls forward and
+// dates it: "tomorrow 08:00", "Mon 21 Dec". A blank widget at four in the
+// afternoon is wasted space.
 //
 // Colour comes from the system container rather than a painted rectangle, so
 // iOS 26's glass treatment, dark mode and the tinted home screen all work
@@ -46,20 +50,22 @@ private struct Eyebrow: View {
   let text: String
   var body: some View {
     Text(text.uppercased())
-      .font(.system(size: 10, weight: .bold, design: .rounded))
-      .tracking(0.8)
+      .font(.clash(10))
+      .tracking(1.0)
       .foregroundStyle(.secondary)
   }
 }
 
+/// The relative time. Changes only on a timeline reload, never per second, so
+/// Clash's proportional digits cost nothing here.
 private struct Hero: View {
   let value: String
+  var size: CGFloat = 24
   var body: some View {
     Text(value)
-      .font(.system(size: 22, weight: .bold, design: .rounded))
-      .monospacedDigit()
+      .font(.clash(size))
       .foregroundStyle(Color("WidgetAccent"))
-      .minimumScaleFactor(0.7)
+      .minimumScaleFactor(0.6)
       .lineLimit(1)
   }
 }
@@ -67,12 +73,16 @@ private struct Hero: View {
 private struct NothingBooked: View {
   let snapshot: Snapshot
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Image(systemName: "checkmark.circle.fill")
-        .font(.system(size: 18))
-        .foregroundStyle(Color("WidgetAccent"))
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .top) {
+        Image(systemName: "checkmark.circle.fill")
+          .font(.system(size: 20))
+          .foregroundStyle(Color("WidgetAccent"))
+        Spacer(minLength: 4)
+        Mark(height: 14)
+      }
       Text(snapshot.emptyMessage)
-        .font(.system(size: 15, weight: .semibold))
+        .font(.clash(16))
       Text(snapshot.emptyDetail)
         .font(.system(size: 12))
         .foregroundStyle(.secondary)
@@ -87,11 +97,15 @@ struct NextJobSmall: View {
   let job: NextJob
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Eyebrow(text: job.today ? "Next job" : "Next")
-      Hero(value: job.relative)
+      HStack(alignment: .top) {
+        Eyebrow(text: job.today ? "Next job" : "Next")
+        Spacer(minLength: 4)
+        Mark(height: 14)
+      }
+      Hero(value: job.relative, size: 25)
       Spacer(minLength: 2)
       Text(job.customer)
-        .font(.system(size: 14, weight: .semibold))
+        .font(.clash(15))
         .lineLimit(1)
       if !job.address.isEmpty {
         Text(job.address)
@@ -109,39 +123,47 @@ struct NextJobMedium: View {
   let job: NextJob
 
   var body: some View {
-    HStack(alignment: .top, spacing: 14) {
-      VStack(alignment: .leading, spacing: 2) {
-        Eyebrow(text: job.today ? "Next job" : "Next")
-        Hero(value: job.relative)
-        Text(job.time)
-          .font(.system(size: 12, weight: .medium))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-      }
-      .frame(width: 96, alignment: .leading)
-
-      VStack(alignment: .leading, spacing: 3) {
-        Text(job.customer)
-          .font(.system(size: 15, weight: .semibold))
-          .lineLimit(1)
-        Text(job.title)
-          .font(.system(size: 12))
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-        if !job.address.isEmpty {
-          Label(job.address, systemImage: "location.fill")
-            .font(.system(size: 11))
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: 2) {
+          Eyebrow(text: job.today ? "Next job" : "Next")
+          Hero(value: job.relative, size: 27)
+          Text(job.time)
+            .font(.ticking(12, weight: .medium))
+            .monospacedDigit()
             .foregroundStyle(.secondary)
-            .lineLimit(2)
         }
-        Spacer(minLength: 0)
-        if snapshot.remainingToday > 1 {
-          Text("then \(snapshot.remainingToday - 1) more today")
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.tertiary)
+        .frame(width: 106, alignment: .leading)
+
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(alignment: .top) {
+            Text(job.customer)
+              .font(.clash(17))
+              .lineLimit(1)
+            Spacer(minLength: 4)
+            Mark(height: 15)
+          }
+          Text(job.title)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+          if !job.address.isEmpty {
+            Label(job.address, systemImage: "location.fill")
+              .font(.system(size: 11))
+              .foregroundStyle(.secondary)
+              .lineLimit(2)
+          }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+
+      Spacer(minLength: 0)
+
+      if snapshot.remainingToday > 1 {
+        Text("then \(snapshot.remainingToday - 1) more today")
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(.tertiary)
+      }
     }
     .frame(maxHeight: .infinity, alignment: .top)
   }
@@ -152,37 +174,37 @@ struct NextJobLarge: View {
   let job: NextJob
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .firstTextBaseline) {
-        Eyebrow(text: job.today ? "Next job" : "Next job")
+        Eyebrow(text: "Next job")
         Spacer()
         Text(job.time)
-          .font(.system(size: 13, weight: .semibold))
+          .font(.ticking(13, weight: .semibold))
           .monospacedDigit()
           .foregroundStyle(.secondary)
+        Mark(height: 17)
       }
 
       Text(job.relative)
-        .font(.system(size: 34, weight: .bold, design: .rounded))
-        .monospacedDigit()
+        .font(.clash(40))
         .foregroundStyle(Color("WidgetAccent"))
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)
         .lineLimit(1)
 
       Divider()
 
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         // Tap-to-call. "Running ten minutes behind" is the most common call an
         // engineer makes, and it is otherwise four taps into the app.
         if !job.phone.isEmpty {
           Link(destination: URL(string: "tel://\(job.phone.filter { !$0.isWhitespace })")!) {
             Label(job.customer, systemImage: "phone.fill")
-              .font(.system(size: 16, weight: .semibold))
+              .font(.clash(19))
               .lineLimit(1)
           }
         } else {
           Text(job.customer)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.clash(19))
             .lineLimit(1)
         }
 
@@ -207,7 +229,7 @@ struct NextJobLarge: View {
 
       if snapshot.remainingToday > 1 {
         Text("then \(snapshot.remainingToday - 1) more today")
-          .font(.system(size: 11, weight: .medium))
+          .font(.system(size: 12, weight: .medium))
           .foregroundStyle(.tertiary)
       }
     }
@@ -218,7 +240,9 @@ struct NextJobLarge: View {
 // MARK: - Lock Screen
 //
 // Accessory families render tinted and desaturated, so these carry no colour
-// and lean on shape and legibility instead.
+// and no mark — a gradient droplet would arrive as an unrecognisable white
+// blob. System fonts only: legibility through a tint filter is the entire job
+// of a Lock Screen widget.
 
 struct NextJobInline: View {
   let snapshot: Snapshot
@@ -304,7 +328,7 @@ struct NextJobWidget: Widget {
       NextJobWidgetView(entry: entry)
     }
     .configurationDisplayName("Next job")
-    .description("Where you're going next, and when to leave.")
+    .description("Where you're going next, and when.")
     .supportedFamilies([
       .systemSmall, .systemMedium, .systemLarge,
       .accessoryInline, .accessoryCircular, .accessoryRectangular,

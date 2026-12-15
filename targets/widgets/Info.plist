@@ -7,5 +7,12 @@
       <key>NSExtensionPointIdentifier</key>
       <string>com.apple.widgetkit-extension</string>
     </dict>
+    <!-- The extension is a separate bundle from the app, so the app
+         registering this font does nothing for us — it has to be shipped and
+         registered here too. PostScript name is ClashDisplay-Semibold. -->
+    <key>UIAppFonts</key>
+    <array>
+      <string>ClashDisplay-Semibold.otf</string>
+    </array>
   </dict>
 </plist>

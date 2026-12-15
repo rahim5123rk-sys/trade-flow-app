@@ -12,6 +12,11 @@ import SwiftUI
 // an end date and iOS ticks it without waking the app. So the app only has to
 // say which stage is running and when it ends — which is why the state below
 // carries an end date rather than a remaining count.
+//
+// The countdown stays on the system rounded face. Clash Display has
+// proportional digits, so a per-second timer set in it would jump sideways on
+// every tick. Clash takes the labels instead, where it reads as the brand and
+// nothing moves.
 
 // TightnessAttributes lives in TightnessAttributes.swift, which is compiled
 // into BOTH this extension and the app. See that file for why.
@@ -35,7 +40,7 @@ private struct Countdown: View {
 
   var body: some View {
     Text(timerInterval: state.timerRange, countsDown: true)
-      .font(.system(size: size, weight: .bold, design: .rounded))
+      .font(.ticking(size))
       .monospacedDigit()
       .foregroundStyle(Color("WidgetAccent"))
       .lineLimit(1)
@@ -64,8 +69,8 @@ struct TightnessLiveActivity: Widget {
       VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .firstTextBaseline) {
           Text(context.state.label.uppercased())
-            .font(.system(size: 11, weight: .bold, design: .rounded))
-            .tracking(0.8)
+            .font(.clash(11))
+            .tracking(1.0)
             .foregroundStyle(.secondary)
           Spacer()
           if context.state.stepCount > 1 {
@@ -73,14 +78,17 @@ struct TightnessLiveActivity: Widget {
               .font(.system(size: 11, weight: .medium))
               .foregroundStyle(.tertiary)
           }
+          Mark(height: 15)
         }
 
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           Countdown(state: context.state, size: 38)
           Text(context.state.detail)
-            .font(.system(size: 13))
+            .font(.clash(14))
             .foregroundStyle(.secondary)
-          Spacer()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+          Spacer(minLength: 0)
         }
 
         Bar(state: context.state)
@@ -92,27 +100,44 @@ struct TightnessLiveActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Label(context.state.label, systemImage: "gauge.with.dots.needle.33percent")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Color("WidgetAccent"))
+          HStack(spacing: 5) {
+            Image(systemName: "gauge.with.dots.needle.33percent")
+              .font(.system(size: 13, weight: .semibold))
+            Text(context.state.label)
+              .font(.clash(13))
+              .lineLimit(1)
+          }
+          .foregroundStyle(Color("WidgetAccent"))
+          .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Countdown(state: context.state, size: 20)
+          HStack(spacing: 6) {
+            Countdown(state: context.state, size: 20)
+            Mark(height: 14)
+          }
+          .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 6) {
             Bar(state: context.state)
             Text(context.state.detail)
-              .font(.system(size: 12))
+              .font(.clash(12))
               .foregroundStyle(.secondary)
+              .lineLimit(1)
           }
+          // The Island's bottom corners curve inward over the content, which
+          // was clipping the first character of the detail line — "Under test"
+          // arriving as "nder test". The padding keeps the text inside the
+          // straight part of the shape.
+          .padding(.horizontal, 10)
+          .padding(.bottom, 4)
         }
       } compactLeading: {
         Image(systemName: "gauge.with.dots.needle.33percent")
           .foregroundStyle(Color("WidgetAccent"))
       } compactTrailing: {
         Text(timerInterval: context.state.timerRange, countsDown: true)
-          .font(.system(size: 13, weight: .semibold, design: .rounded))
+          .font(.ticking(13, weight: .semibold))
           .monospacedDigit()
           .frame(width: 44)
           .foregroundStyle(Color("WidgetAccent"))
