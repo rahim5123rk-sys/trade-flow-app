@@ -107,11 +107,20 @@ struct NextJobSmall: View {
       Text(job.customer)
         .font(.clash(15))
         .lineLimit(1)
+      // What the job actually is. The medium and large sizes always showed
+      // this; the small one did not, which made it the one size that told you
+      // where to go without telling you what for.
+      if !job.title.isEmpty {
+        Text(job.title)
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
       if !job.address.isEmpty {
         Text(job.address)
           .font(.system(size: 11))
-          .foregroundStyle(.secondary)
-          .lineLimit(2)
+          .foregroundStyle(.tertiary)
+          .lineLimit(job.title.isEmpty ? 2 : 1)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

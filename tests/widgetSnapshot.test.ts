@@ -58,7 +58,7 @@ test('a job you are late for still shows, as "now"', () => {
   ], NOW);
 
   assert.equal(snap.nextJob?.time, '08:15');
-  assert.equal(snap.nextJob?.relative, 'now');
+  assert.equal(snap.nextJob?.relative, 'Now');
 });
 
 test('a job more than an hour past is behind you', () => {
@@ -94,7 +94,7 @@ test('when today is done, tomorrow shows rather than nothing', () => {
   ], NOW);
 
   assert.equal(snap.nextJob?.today, false);
-  assert.equal(snap.nextJob?.relative, 'tomorrow 08:00');
+  assert.equal(snap.nextJob?.relative, 'Tomorrow 08:00');
   assert.equal(snap.remainingToday, 0);
 });
 
@@ -135,15 +135,15 @@ test('no jobs at all is handled', () => {
 // ─── The relative label ─────────────────────────────────────────
 
 test('minutes, then hours, then the clock', () => {
-  assert.equal(relativeLabel(at(8, 50), NOW), 'in 15 min');
-  assert.equal(relativeLabel(at(9, 35), NOW), 'in 1 hr');
-  assert.equal(relativeLabel(at(10, 5), NOW), 'in 1 hr 30 min');
+  assert.equal(relativeLabel(at(8, 50), NOW), 'In 15 min');
+  assert.equal(relativeLabel(at(9, 35), NOW), 'In 1 hr');
+  assert.equal(relativeLabel(at(10, 5), NOW), 'In 1 hr 30 min');
   // Past a few hours the arithmetic stops being the hard part.
   assert.equal(relativeLabel(at(16, 0), NOW), '16:00');
 });
 
 test('tomorrow and beyond are dated', () => {
-  assert.equal(relativeLabel(at(8, 0, 1), NOW), 'tomorrow 08:00');
+  assert.equal(relativeLabel(at(8, 0, 1), NOW), 'Tomorrow 08:00');
   assert.match(relativeLabel(at(8, 0, 3), NOW), /Thu/);
 });
 
@@ -190,4 +190,22 @@ test('a job with no customer still renders', () => {
 
 test('the snapshot is versioned, so an old widget can refuse politely', () => {
   assert.equal(buildWidgetSnapshot([], NOW).version, 1);
+});
+
+test('every relative label is capitalised, including the handwritten ones', () => {
+  // "Mon 21 Dec" arrives capitalised from the date formatter, so a lowercase
+  // "tomorrow" beside it reads as a bug — which is how it was reported.
+  const labels = [
+    relativeLabel(at(7, 0), NOW),        // started
+    relativeLabel(at(8, 35), NOW),       // now
+    relativeLabel(at(8, 50), NOW),       // in 15 min
+    relativeLabel(at(9, 35), NOW),       // in 1 hr
+    relativeLabel(at(16, 0), NOW),       // 16:00
+    relativeLabel(at(8, 0, 1), NOW),     // tomorrow
+    relativeLabel(at(8, 0, 3), NOW),     // Thu 18 Dec
+  ];
+  for (const label of labels) {
+    const first = label[0];
+    assert.equal(first, first.toUpperCase(), `"${label}" starts lower case`);
+  }
 });

@@ -87,22 +87,25 @@ function isSameDay(a: number, b: number): boolean {
 export function relativeLabel(scheduled: number, now: number): string {
   const minutes = Math.round((scheduled - now) / 60000);
 
-  if (minutes <= -60) return 'started';
-  if (minutes < 0) return 'now';
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `in ${minutes} min`;
+  // Every branch returns a label that stands alone as the widget's headline,
+  // so every branch is capitalised. The date branch comes back capitalised
+  // from the formatter ("Mon 21 Dec"), which is what made a hand-written
+  // "tomorrow" look like a mistake sitting beside it.
+  if (minutes <= -60) return 'Started';
+  if (minutes < 1) return 'Now';
+  if (minutes < 60) return `In ${minutes} min`;
 
   if (isSameDay(scheduled, now)) {
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
     if (hours <= 3) {
-      return rest === 0 ? `in ${hours} hr` : `in ${hours} hr ${rest} min`;
+      return rest === 0 ? `In ${hours} hr` : `In ${hours} hr ${rest} min`;
     }
     return formatTime(scheduled);
   }
 
   const tomorrow = startOfDay(now) + 86400000;
-  if (isSameDay(scheduled, tomorrow)) return `tomorrow ${formatTime(scheduled)}`;
+  if (isSameDay(scheduled, tomorrow)) return `Tomorrow ${formatTime(scheduled)}`;
 
   return new Date(scheduled).toLocaleDateString('en-GB', {
     weekday: 'short', day: 'numeric', month: 'short',

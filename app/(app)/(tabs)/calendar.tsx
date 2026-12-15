@@ -26,21 +26,10 @@ import {useAppTheme} from '../../../src/context/ThemeContext';
 import {Job} from '../../../src/types';
 import {formatLocalDateKey, formatRelativeDateLabel, toDateString} from '../../../src/utils/dates';
 import {getStatusStyle} from '../../../src/utils/formatting';
+import {getWeekDays} from '../../../src/utils/weekDays';
 
 const SCREEN_BG = '#F8F9FA';
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** Get the week (Sun–Sat) containing `date`. */
-function getWeekDays(date: Date): Date[] {
-  const d = new Date(date);
-  const day = d.getDay();
-  d.setDate(d.getDate() - day);
-  return Array.from({length: 7}, (_, i) => {
-    const dd = new Date(d);
-    dd.setDate(d.getDate() + i);
-    return dd;
-  });
-}
 
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -195,7 +184,7 @@ export default function UnifiedCalendarScreen() {
   }, [jobs, selectedDate]);
 
   const weekJobs = useMemo(() => {
-    // Sun-Sat of the selected week — not "selectedDate to Saturday".
+    // Mon-Sun of the selected week — not "selectedDate to Sunday".
     // The old start = selectedDateObj cut off the days BEFORE the selected
     // day (e.g. picking Wednesday hid Sun/Mon/Tue from the "This Week" list).
     const start = new Date(weekDays[0]);
