@@ -32,6 +32,10 @@ const TABLES: TightnessTables = {
   testPressureMbar: {natural_gas: 20, lpg: 45, lpg_air: 20},
   meterVolume: {U6: 0.01, G4: 0.005},
   pipeVolumePerMetre: {copper_15: 0.0001, copper_22: 0.0003, copper_28: 0.0005},
+  pipeLabel: {copper_15: '15mm', copper_22: '22mm', copper_28: '28mm'},
+  // Zero here so the existing volume arithmetic stays legible; the allowance
+  // has its own tests below.
+  fittingsAllowance: 0,
   permissibleLimits: {
     natural_gas: [
       {ivFrom: 0, ivTo: 0.02, maxDropMbar: 4},
@@ -440,10 +444,13 @@ test('the shipped tables carry their source', () => {
 });
 
 test('the volume figures carry their provenance', () => {
-  // They are corroborated, not read from Table 1, and the source string has
-  // to say so — an engineer reading a verdict deserves to know which half of
-  // the data came from the standard.
-  assert.match(IGEM_UP_1B_EDITION_4.source, /UNVERIFIED/);
+  // An engineer reading a verdict deserves to know where the numbers came
+  // from. They are no longer the unverified derivation they started as —
+  // they match an independent Edition 4 implementation to the digit — but
+  // the string still has to say what it is rather than claim the standard.
+  assert.match(IGEM_UP_1B_EDITION_4.source, /Edition 4/);
+  assert.match(IGEM_UP_1B_EDITION_4.source, /Table 1/);
+  assert.doesNotMatch(IGEM_UP_1B_EDITION_4.source, /UNVERIFIED/);
 });
 
 test('a U6 lands in the 4 mbar band, as Edition 3 also allowed', () => {
@@ -474,7 +481,8 @@ test('no meter contributes nothing, and is not an unknown', () => {
   );
   assert.deepEqual(volume.unknown, []);
   assert.equal(volume.meterVolume, 0);
-  assert.equal(volume.total, 0.0032);
+  // 10 m of 22mm at 0.00032 is 0.0032, plus 10% for fittings.
+  assert.equal(volume.total, 0.00352);
 });
 
 test('a real job now computes end to end', () => {
@@ -488,7 +496,8 @@ test('a real job now computes end to end', () => {
     },
     IGEM_UP_1B_EDITION_4,
   );
-  assert.equal(result.volume?.total, 0.01184);
+  // U6 0.008 + 12 m of 22mm (0.00384) + 10% fittings on the pipework.
+  assert.equal(result.volume?.total, 0.01222);
   assert.equal(result.permissibleDropMbar, 2.5);
   // Within limits — and therefore still not a pass without the retest.
   assert.equal(result.verdict, 'pipework_only_retest_required');
@@ -534,5 +543,56 @@ test('the calculator is in the toolbox and on no form', () => {
   assert.deepEqual(
     offenders, [],
     `the tightness calculator must stay in the toolbox:\n${offenders.join('\n')}`,
+  );
+});
+
+// ─── Fittings ───────────────────────────────────────────────────
+
+test('fittings add their allowance on top of the pipe runs', () => {
+  // Elbows, tees, valves and the meter union hold gas that the length of the
+  // run does not account for. The standard adds a flat 10%.
+  const withFittings: TightnessTables = {...TABLES, fittingsAllowance: 0.10};
+  const volume = calculateInstallationVolume(
+    {meterType: 'U6', pipeSections: [{size: 'copper_22', length: 100}]},
+    withFittings,
+  );
+
+  assert.equal(volume.pipeworkVolume, 0.03);          // 100 m at 0.0003
+  assert.equal(volume.fittingsVolume, 0.003);         // 10% of the pipework
+  assert.equal(volume.total, 0.043);                  // plus the 0.01 meter
+});
+
+test('the allowance applies to pipework only, never to the meter', () => {
+  // The meter's volume is its actual measured internal volume. There are no
+  // fittings inside it to allow for.
+  const withFittings: TightnessTables = {...TABLES, fittingsAllowance: 0.10};
+  const volume = calculateInstallationVolume(
+    {meterType: 'U6', pipeSections: []},
+    withFittings,
+  );
+
+  assert.equal(volume.pipeworkVolume, 0);
+  assert.equal(volume.fittingsVolume, 0);
+  assert.equal(volume.total, 0.01, 'the meter was uplifted');
+});
+
+test('omitting the allowance errs towards passing, which is why it is here', () => {
+  // Smaller volume -> lower band -> LARGER permitted drop. So leaving the
+  // fittings out does not round against the engineer, it rounds against the
+  // householder. This locks the direction in.
+  const sections = [{size: 'copper_22', length: 70}];
+
+  const without = calculateInstallationVolume(
+    {meterType: 'G4', pipeSections: sections}, {...TABLES, fittingsAllowance: 0});
+  const with10 = calculateInstallationVolume(
+    {meterType: 'G4', pipeSections: sections}, {...TABLES, fittingsAllowance: 0.10});
+
+  assert.ok(with10.total > without.total);
+
+  const bandWithout = permissibleBandFor('natural_gas', without.total, TABLES);
+  const bandWith = permissibleBandFor('natural_gas', with10.total, TABLES);
+  assert.ok(
+    (bandWith?.maxDropMbar ?? 0) <= (bandWithout?.maxDropMbar ?? 0),
+    'allowing for fittings must never permit a larger drop',
   );
 });

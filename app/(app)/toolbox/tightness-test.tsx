@@ -59,7 +59,9 @@ const METERS = Object.keys(TABLES.meterVolume);
 const PIPE_SIZES = Object.keys(TABLES.pipeVolumePerMetre);
 
 const prettyMeter = (key: string) => (key === 'none' ? 'No meter / AECV' : key);
-const prettyPipe = (key: string) => key.replace('copper_', '').concat('mm');
+// The tables carry the display names now that sizes are not all copper —
+// "steel_three_quarter" does not survive a string replace.
+const prettyPipe = (key: string) => TABLES.pipeLabel[key] ?? key;
 
 export default function TightnessTestCalculator() {
   const {theme, isDark} = useAppTheme();

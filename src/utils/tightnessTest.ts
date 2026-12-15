@@ -161,6 +161,10 @@ export interface TightnessTables {
   meterVolume: Record<string, number>;
   /** Internal volume per metre of pipe, cubic metres, by size key. */
   pipeVolumePerMetre: Record<string, number>;
+  /** What each pipe size key is called on screen. */
+  pipeLabel: Record<string, string>;
+  /** Flat uplift on pipework volume for fittings, as a fraction (0.10 = 10%). */
+  fittingsAllowance: number;
   /** Permissible limits by fuel gas, as IV bands. */
   permissibleLimits: Record<FuelGas, PermissibleLimit[]>;
   /** Which edition and date these figures were taken from. */
@@ -171,7 +175,10 @@ export interface TightnessTables {
 
 export interface VolumeBreakdown {
   meterVolume: number;
+  /** Pipe runs only, before the fittings allowance. */
   pipeworkVolume: number;
+  /** The fittings uplift applied to the pipework. */
+  fittingsVolume: number;
   /** Installation Volume, cubic metres. */
   total: number;
   /** Any size or meter key that is not in the tables. */
@@ -212,10 +219,17 @@ export function calculateInstallationVolume(
   }
 
   const meter = meterVolume ?? 0;
+  // Fittings hold gas the run length does not account for. Omitting this
+  // under-states the volume, which drops the installation into a lower band,
+  // and a lower band permits a larger drop — so the omission errs towards
+  // passing a test that should fail.
+  const fittings = pipeworkVolume * tables.fittingsAllowance;
+
   return {
     meterVolume: meter,
     pipeworkVolume: round(pipeworkVolume),
-    total: round(meter + pipeworkVolume),
+    fittingsVolume: round(fittings),
+    total: round(meter + pipeworkVolume + fittings),
     unknown,
   };
 }
