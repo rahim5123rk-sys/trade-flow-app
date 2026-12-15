@@ -251,6 +251,22 @@ Declared through `@bacons/apple-targets` so the target survives `expo prebuild`
   happen on EAS.
 - Widgets are native. They do **not** ship over `eas update` — this needs a new
   build.
+- **EAS does not sync the App Group capability to extension bundle IDs.** It does
+  it for the main app and silently skips extensions, so the first build after
+  adding one fails at signing in ~4 minutes with *"Provisioning profile doesn't
+  support the group.com.reezy95.gaspilot App Group"*. The Swift never compiles,
+  so this failure says nothing about the code. Fix, once per extension, by hand:
+  1. developer.apple.com → Identifiers → **App Groups** → confirm
+     `group.com.reezy95.gaspilot` exists.
+  2. Identifiers → **App IDs** → `com.reezy95.gaspilot.widget` → tick **App
+     Groups** → Edit → assign the group → Save.
+  3. `eas credentials` → iOS → production → Build Credentials → the
+     `GasPilotWidgets` target → delete the stale Provisioning Profile.
+  4. Rebuild; the new profile inherits the capability.
+
+  Upstream: expo/expo [#43675](https://github.com/expo/expo/issues/43675),
+  [#43676](https://github.com/expo/expo/issues/43676),
+  [#43677](https://github.com/expo/expo/issues/43677).
 
 ---
 
