@@ -29,11 +29,13 @@ import {
 import {LinearGradient} from 'expo-linear-gradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GlassIconButton} from '../../../components/GlassIconButton';
+import {SelectField} from '../../../components/forms/SelectField';
 import {UI} from '../../../constants/theme';
 import {useAppTheme} from '../../../src/context/ThemeContext';
 import {
   assessTightnessTest,
   calculateInstallationVolume,
+  perceptibleThresholdMbar,
   type FuelGas,
   type GaugeType,
   type InstallationType,
@@ -45,7 +47,8 @@ const TABLES = IGEM_UP_1B_EDITION_4;
 
 const FUELS: Array<{value: FuelGas; label: string}> = [
   {value: 'natural_gas', label: 'Natural gas'},
-  {value: 'lpg', label: 'LPG'},
+  {value: 'lpg_propane', label: 'Propane'},
+  {value: 'lpg_butane', label: 'Butane'},
   {value: 'lpg_air', label: 'LPG/air'},
 ];
 
@@ -55,8 +58,19 @@ const INSTALLATION_TYPES: Array<{value: InstallationType; label: string; note: s
   {value: 'new_appliances_only', label: 'New appliances only', note: 'No perceptible movement'},
 ];
 
-const METERS = Object.keys(TABLES.meterVolume);
-const PIPE_SIZES = Object.keys(TABLES.pipeVolumePerMetre);
+const METER_OPTIONS = Object.keys(TABLES.meterVolume).map(value => ({
+  value,
+  label: prettyMeter(value),
+  note: value === 'none' ? undefined : `${TABLES.meterVolume[value]} m\u00b3`,
+}));
+const GAUGES = [
+  {value: 'water', label: 'Fluid (water) gauge', note: '0.25 mbar threshold'},
+  {value: 'electronic', label: 'Electronic manometer', note: '0.25 mbar threshold'},
+  {value: 'electronic_1dp', label: 'Electronic manometer (1 d.p.)', note: '0.2 mbar threshold'},
+];
+
+const PIPE_OPTIONS = Object.keys(TABLES.pipeVolumePerMetre)
+  .map(value => ({value, label: TABLES.pipeLabel[value] ?? value}));
 
 const prettyMeter = (key: string) => (key === 'none' ? 'No meter / AECV' : key);
 // The tables carry the display names now that sizes are not all copper —
@@ -68,11 +82,18 @@ export default function TightnessTestCalculator() {
   const insets = useSafeAreaInsets();
 
   const [fuelGas, setFuelGas] = useState<FuelGas>('natural_gas');
-  const [gaugeType, setGaugeType] = useState<GaugeType>('electronic');
-  const [oneDecimal, setOneDecimal] = useState(false);
+  // One control on screen, two values to the engine: the resolution only
+  // means anything for an electronic gauge, and asking separately made the
+  // 0.2 mbar case something you had to know to go looking for.
+  const [gaugeChoice, setGaugeChoice] = useState('electronic');
+  const gaugeType: GaugeType = gaugeChoice === 'water' ? 'water' : 'electronic';
+  const oneDecimal = gaugeChoice === 'electronic_1dp';
+  // Shown under the picker, so the threshold a verdict turns on is never a
+  // hidden consequence of a dropdown.
+  const thresholdMbar = perceptibleThresholdMbar(gaugeType, oneDecimal);
   const [installationType, setInstallationType] = useState<InstallationType>('existing_appliances');
-  const [meterType, setMeterType] = useState(METERS[0] ?? 'U6');
-  const [sections, setSections] = useState<PipeSection[]>([{size: PIPE_SIZES[0] ?? '', length: 0}]);
+  const [meterType, setMeterType] = useState(METER_OPTIONS[0]?.value ?? 'U6');
+  const [sections, setSections] = useState<PipeSection[]>([{size: PIPE_OPTIONS[0]?.value ?? '', length: 0}]);
 
   const [letBy, setLetBy] = useState('0');
   const [drop, setDrop] = useState('');
@@ -198,22 +219,28 @@ export default function TightnessTestCalculator() {
           </View>
 
           <Section title="Gas and gauge" theme={theme}>
-            <View style={s.row}>
-              {FUELS.map(f => (
-                <Chip key={f.value} label={f.label} active={fuelGas === f.value}
-                  onPress={() => setFuelGas(f.value)} />
-              ))}
+            <SelectField
+              label="Fuel gas"
+              value={fuelGas}
+              options={FUELS}
+              onChange={v => setFuelGas(v as typeof fuelGas)}
+            />
+
+            {/* The gauge and its resolution are one choice, not two. They were
+                a pair of chips plus a conditional third, which made the
+                0.2 mbar case something you had to know to go looking for. */}
+            <View style={{marginTop: 12}}>
+              <SelectField
+                label="Gauge"
+                value={gaugeChoice}
+                options={GAUGES}
+                onChange={setGaugeChoice}
+              />
             </View>
-            <View style={s.row}>
-              <Chip label="Water gauge" active={gaugeType === 'water'} onPress={() => setGaugeType('water')} />
-              <Chip label="Electronic" active={gaugeType === 'electronic'} onPress={() => setGaugeType('electronic')} />
-            </View>
-            {gaugeType === 'electronic' && (
-              <View style={s.row}>
-                <Chip label="Reads to 1 decimal place" note="0.2 mbar threshold"
-                  active={oneDecimal} onPress={() => setOneDecimal(v => !v)} />
-              </View>
-            )}
+
+            <Text style={[s.reason, {color: theme.text.muted, marginTop: 10}]}>
+              Perceptible movement for this gauge: {thresholdMbar} mbar
+            </Text>
           </Section>
 
           <Section title="What is connected" theme={theme}>
@@ -233,13 +260,12 @@ export default function TightnessTestCalculator() {
           </Section>
 
           <Section title="Installation volume" theme={theme}>
-            <Text style={[s.label, {color: theme.text.muted}]}>Meter</Text>
-            <View style={s.row}>
-              {METERS.map(m => (
-                <Chip key={m} label={prettyMeter(m)} active={meterType === m}
-                  onPress={() => setMeterType(m)} />
-              ))}
-            </View>
+            <SelectField
+              label="Meter"
+              value={meterType}
+              options={METER_OPTIONS}
+              onChange={setMeterType}
+            />
 
             <Text style={[s.label, {color: theme.text.muted, marginTop: 14}]}>Pipework</Text>
 
@@ -272,13 +298,14 @@ export default function TightnessTestCalculator() {
                   )}
                 </View>
 
-                <View style={s.row}>
-                  {PIPE_SIZES.map(size => (
-                    <Chip key={size} label={prettyPipe(size)} active={section.size === size}
-                      onPress={() => setSections(list => list.map(
-                        (sec, i) => (i === index ? {...sec, size} : sec)))} />
-                  ))}
-                </View>
+                <SelectField
+                  compact
+                  label="Pipe diameter"
+                  value={section.size}
+                  options={PIPE_OPTIONS}
+                  onChange={size => setSections(list => list.map(
+                    (sec, i) => (i === index ? {...sec, size} : sec)))}
+                />
 
                 <View style={s.lengthRow}>
                   <Text style={[s.lengthLabel, {color: theme.text.muted}]}>Length</Text>
@@ -301,7 +328,7 @@ export default function TightnessTestCalculator() {
             ))}
 
             <TouchableOpacity
-              onPress={() => setSections(list => [...list, {size: PIPE_SIZES[0] ?? '', length: 0}])}
+              onPress={() => setSections(list => [...list, {size: PIPE_OPTIONS[0]?.value ?? '', length: 0}])}
               style={s.addRow}
             >
               <Ionicons name="add-circle-outline" size={17} color={UI.brand.primary} />

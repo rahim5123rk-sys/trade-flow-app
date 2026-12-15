@@ -1,4 +1,4 @@
-import type {TightnessTables} from './tightnessTest';
+import type {PermissibleLimit, TightnessTables} from './tightnessTest';
 
 // The IGEM/UP/1B Edition 4 permissible limits.
 //
@@ -29,6 +29,14 @@ import type {TightnessTables} from './tightnessTest';
 // are good enough to build and test against and must be checked against the
 // standard's Table 1 before an engineer relies on a verdict from them.
 
+/** Table 5. Shared by propane and butane — see permissibleLimits below. */
+const LPG_LIMITS: PermissibleLimit[] = [
+  {ivFrom: 0, ivTo: 0.0025, maxDropMbar: 2},
+  {ivFrom: 0.0025, ivTo: 0.005, maxDropMbar: 1},
+  {ivFrom: 0.005, ivTo: 0.01, maxDropMbar: 0.5},
+  {ivFrom: 0.01, ivTo: 0.035, maxDropMbar: null, noPerceptibleMovement: true},
+];
+
 export const IGEM_UP_1B_EDITION_4: TightnessTables = {
   source:
     'IGEM/UP/1B Edition 4, Tables 2, 3 and 5, as published by Registered Gas '
@@ -47,15 +55,13 @@ export const IGEM_UP_1B_EDITION_4: TightnessTables = {
   // pressurise to. These three are confirmed against an independent Edition 4
   // implementation.
   //
-  // Butane is deliberately absent. 'lpg' here is one bucket covering propane
-  // and butane, propane is the overwhelmingly common case at 37 mbar, and
-  // butane runs lower — so a figure is given for the case that was confirmed
-  // and none is invented for the case that was not. A missing number shows as
-  // nothing; a wrong one would be pressurised to.
+  // Where a range is quoted the lower figure is used, since that is the one an
+  // engineer has to reach for the test to count.
   testPressureMbar: {
-    natural_gas: 20,  // 20–21 mbar; 18 is permitted where 20 cannot be reached
-    lpg: 37,          // propane
-    lpg_air: 21,      // 21–25 mbar, per the supplier
+    natural_gas: 20,   // 20–21 mbar; 18 permitted where 20 cannot be reached
+    lpg_propane: 37,
+    lpg_butane: 28,    // 28–30 mbar
+    lpg_air: 21,       // 21–25 mbar, per the supplier
   },
 
   // ── Meter volumes, m³ ──
@@ -134,13 +140,13 @@ export const IGEM_UP_1B_EDITION_4: TightnessTables = {
       {ivFrom: 0.015, ivTo: 0.035, maxDropMbar: 1},
     ],
 
-    // Table 5, unchanged from previous editions.
-    lpg: [
-      {ivFrom: 0, ivTo: 0.0025, maxDropMbar: 2},
-      {ivFrom: 0.0025, ivTo: 0.005, maxDropMbar: 1},
-      {ivFrom: 0.005, ivTo: 0.01, maxDropMbar: 0.5},
-      {ivFrom: 0.01, ivTo: 0.035, maxDropMbar: null, noPerceptibleMovement: true},
-    ],
+    // Table 5, unchanged from previous editions. Propane and butane share it —
+    // the same array, not a copy, so the two cannot drift apart in a later
+    // edit. ASSUMPTION: the standard publishes one LPG table rather than one
+    // per gas. Their test pressures differ and are confirmed; these limits are
+    // not separately confirmed per gas.
+    lpg_propane: LPG_LIMITS,
+    lpg_butane: LPG_LIMITS,
 
     // Table 2.
     lpg_air: [

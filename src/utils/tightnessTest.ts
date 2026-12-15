@@ -28,7 +28,12 @@
 
 // ─── Inputs ─────────────────────────────────────────────────────
 
-export type FuelGas = 'natural_gas' | 'lpg' | 'lpg_air';
+// Propane and butane are separated because they run at different pressures —
+// 37 mbar against 28–30 — and a calculator that tells an engineer the wrong
+// figure to pressurise to is worse than one that says nothing. They shared a
+// single 'lpg' bucket until butane's pressure was confirmed, at which point
+// the bucket could no longer hold both.
+export type FuelGas = 'natural_gas' | 'lpg_propane' | 'lpg_butane' | 'lpg_air';
 
 /**
  * Water gauge or electronic. Both are judged on "perceptible movement", but

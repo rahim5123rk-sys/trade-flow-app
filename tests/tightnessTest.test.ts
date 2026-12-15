@@ -29,7 +29,7 @@ import {IGEM_UP_1B_EDITION_4, MAX_TABLE_VOLUME_M3} from '../src/utils/tightnessT
  */
 const TABLES: TightnessTables = {
   source: 'TEST FIXTURE — not the standard',
-  testPressureMbar: {natural_gas: 20, lpg: 45, lpg_air: 20},
+  testPressureMbar: {natural_gas: 20, lpg_propane: 45, lpg_butane: 30, lpg_air: 20},
   meterVolume: {U6: 0.01, G4: 0.005},
   pipeVolumePerMetre: {copper_15: 0.0001, copper_22: 0.0003, copper_28: 0.0005},
   pipeLabel: {copper_15: '15mm', copper_22: '22mm', copper_28: '28mm'},
@@ -42,7 +42,8 @@ const TABLES: TightnessTables = {
       {ivFrom: 0.02, ivTo: 0.05, maxDropMbar: 2},
       {ivFrom: 0.05, ivTo: null, maxDropMbar: 1},
     ],
-    lpg: [{ivFrom: 0, ivTo: 0.02, maxDropMbar: 1}],
+    lpg_propane: [{ivFrom: 0, ivTo: 0.02, maxDropMbar: 1}],
+    lpg_butane: [{ivFrom: 0, ivTo: 0.02, maxDropMbar: 1}],
     lpg_air: [],
   },
 };
@@ -242,7 +243,7 @@ test('a fuel gas with no table yields no figure rather than a default', () => {
 
 test('each fuel gas carries its own test pressure', () => {
   const ng = assessTightnessTest(base, TABLES);
-  const lpg = assessTightnessTest({...base, fuelGas: 'lpg'}, TABLES);
+  const lpg = assessTightnessTest({...base, fuelGas: 'lpg_propane'}, TABLES);
   assert.equal(ng.testPressureMbar, 20);
   assert.equal(lpg.testPressureMbar, 45);
 });
@@ -395,7 +396,7 @@ test('LPG/air bands match Table 2', () => {
 });
 
 test('LPG bands match Table 5, including the no-movement band', () => {
-  const lpg = (iv: number) => permissibleBandFor('lpg', iv, IGEM_UP_1B_EDITION_4);
+  const lpg = (iv: number) => permissibleBandFor('lpg_propane', iv, IGEM_UP_1B_EDITION_4);
   assert.equal(lpg(0.002)?.maxDropMbar, 2);
   assert.equal(lpg(0.004)?.maxDropMbar, 1);
   assert.equal(lpg(0.008)?.maxDropMbar, 0.5);
@@ -409,7 +410,7 @@ test('LPG bands match Table 5, including the no-movement band', () => {
 test('a no-movement band fails a drop the band below would permit', () => {
   // 0.4 mbar is inside the 0.5 mbar band, and not permitted above it.
   const input: TightnessTestInput = {
-    fuelGas: 'lpg',
+    fuelGas: 'lpg_propane',
     gaugeType: 'water',
     installationType: 'existing_appliances',
     meterType: 'X',
@@ -430,7 +431,7 @@ test('a no-movement band fails a drop the band below would permit', () => {
 test('every table stops at 0.035 m³', () => {
   // Above that this method does not apply, and the engine must say so rather
   // than extrapolate the last band upwards.
-  for (const fuel of ['natural_gas', 'lpg', 'lpg_air'] as const) {
+  for (const fuel of ['natural_gas', 'lpg_propane', 'lpg_butane', 'lpg_air'] as const) {
     assert.equal(
       permissibleBandFor(fuel, 0.04, IGEM_UP_1B_EDITION_4), null,
       `${fuel} should have no band above ${MAX_TABLE_VOLUME_M3} m³`,
@@ -595,4 +596,30 @@ test('omitting the allowance errs towards passing, which is why it is here', () 
     (bandWith?.maxDropMbar ?? 0) <= (bandWithout?.maxDropMbar ?? 0),
     'allowing for fittings must never permit a larger drop',
   );
+});
+
+test('propane and butane run at different pressures', () => {
+  // They shared one bucket until butane's figure was known. Pressurising a
+  // butane installation to propane's 37 mbar is not a rounding error.
+  const {testPressureMbar: p} = IGEM_UP_1B_EDITION_4;
+  assert.equal(p.lpg_propane, 37);
+  assert.equal(p.lpg_butane, 28);
+  assert.notEqual(p.lpg_propane, p.lpg_butane);
+});
+
+test('propane and butane share one set of limits, by reference', () => {
+  // The same array, not a copy — so an edit to one cannot silently leave the
+  // other behind.
+  const {permissibleLimits: l} = IGEM_UP_1B_EDITION_4;
+  assert.equal(l.lpg_propane, l.lpg_butane);
+});
+
+test('every fuel gas has a test pressure and a set of limits', () => {
+  const fuels = ['natural_gas', 'lpg_propane', 'lpg_butane', 'lpg_air'] as const;
+  for (const fuel of fuels) {
+    assert.ok((IGEM_UP_1B_EDITION_4.testPressureMbar[fuel] ?? 0) > 0,
+              `${fuel} has no test pressure`);
+    assert.ok(IGEM_UP_1B_EDITION_4.permissibleLimits[fuel].length > 0,
+              `${fuel} has no limits`);
+  }
 });
