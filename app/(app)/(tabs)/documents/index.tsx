@@ -28,6 +28,7 @@ import {GlassIconButton} from '../../../../components/GlassIconButton';
 import {Colors, UI} from '../../../../constants/theme';
 import {tabular} from '../../../../constants/designSystem';
 import {useDocuments, type DocumentSortKey} from '../../../../hooks/useDocuments';
+import {useDocumentStats} from '../../../../hooks/useDocumentStats';
 import {supabase} from '../../../../src/config/supabase';
 import {resolveDocumentGrandTotal} from '../../../../src/utils/documentTotals';
 import {useDocumentDensity} from '../../../../src/hooks/useDocumentDensity';
@@ -320,6 +321,10 @@ export default function DocumentsHubScreen() {
     sortBy,
   });
 
+  // Totals across every document, not the page in memory. Re-read whenever
+  // the list refreshes, so deleting or paying an invoice moves the tile.
+  const {stats: docStats} = useDocumentStats(documents.length);
+
   const handleDelete = (doc: Document) => {
     const isCp12 = isCp12Document(doc);
     const isSR = isServiceRecordDocument(doc);
@@ -354,12 +359,12 @@ export default function DocumentsHubScreen() {
   // ─── Stats ──────────────────────────────────────────────────
 
   const stats = {
-    invoices: documents.filter((d) => d.type === 'invoice' && !isGasFormDocument(d)).length,
-    quotes: documents.filter((d) => d.type === 'quote' && !isGasFormDocument(d)).length,
-    gasForms: documents.filter((d) => isGasFormDocument(d)).length,
+    invoices: docStats.invoices,
+    quotes: docStats.quotes,
+    gasForms: docStats.gasForms,
   };
 
-  const actionNeededCount = documents.filter((d) => ['Draft', 'Unpaid', 'Overdue', 'Declined'].includes(d.status)).length;
+  const actionNeededCount = docStats.actionNeeded;
   const activeFilterLabels = FILTER_OPTIONS.filter((option) => selectedFilters.includes(option.key)).map((option) => option.label);
 
   // Filter modal should only offer types relevant to the current view. In the
@@ -379,35 +384,22 @@ export default function DocumentsHubScreen() {
 
   const {density, cycleDensity, meta: densityMeta} = useDocumentDensity();
 
-  const landingStats = useMemo(() => {
-    const invoices = documents.filter((d) => d.type === 'invoice' && !isGasFormDocument(d));
-    // Derived from each document's line items rather than read from the stored
-    // `total` column, because rows written before the VAT fix hold the
-    // VAT-exclusive figure. This makes historical invoices report the amount
-    // they were actually issued for, without rewriting financial records.
-    const sumOf = (list: Document[]) =>
-      list.reduce((sum, d) => sum + resolveDocumentGrandTotal(d as any), 0);
-
-    const total = sumOf(invoices);
-    const paid = sumOf(invoices.filter((d) => d.status === 'Paid'));
-    const unpaid = sumOf(invoices.filter((d) => d.status === 'Unpaid' || d.status === 'Overdue'));
-    const overdue = sumOf(invoices.filter((d) => d.status === 'Overdue'));
-
-    const currentYear = new Date().getFullYear();
-    const gasCertsYTD = documents.filter((d) => {
-      if (!isGasFormDocument(d)) return false;
-      const createdAt = d.created_at;
-      if (!createdAt) return false;
-      return new Date(createdAt).getFullYear() === currentYear;
-    }).length;
-
-    return {
-      revenue: total,
-      revenueBreakdown: {total, paid, unpaid, overdue, count: invoices.length},
-      gasCertsYTD,
-      outstanding: actionNeededCount,
-    };
-  }, [documents, actionNeededCount]);
+  // Across every document, not the fifty currently paged in. These used to be
+  // derived from `documents`, so Revenue showed one page's worth and climbed
+  // as the list was scrolled — the website, querying the database, reported
+  // roughly ten times the figure the app did.
+  const landingStats = useMemo(() => ({
+    revenue: docStats.revenue,
+    revenueBreakdown: {
+      total: docStats.revenue,
+      paid: docStats.paid,
+      unpaid: docStats.unpaid,
+      overdue: docStats.overdue,
+      count: docStats.invoiceCount,
+    },
+    gasCertsYTD: docStats.gasCertsYTD,
+    outstanding: docStats.actionNeeded,
+  }), [docStats]);
 
   const [showRevenueModal, setShowRevenueModal] = useState(false);
 

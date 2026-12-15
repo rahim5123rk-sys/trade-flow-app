@@ -45,6 +45,12 @@ import {IGEM_UP_1B_EDITION_4} from '../../../src/utils/tightnessTables';
 
 const TABLES = IGEM_UP_1B_EDITION_4;
 
+const prettyMeter = (key: string) => (key === 'none' ? 'No meter / AECV' : key);
+
+// The tables carry the display names now that sizes are not all copper —
+// "steel_three_quarter" does not survive a string replace.
+const prettyPipe = (key: string) => TABLES.pipeLabel[key] ?? key;
+
 const FUELS: Array<{value: FuelGas; label: string}> = [
   {value: 'natural_gas', label: 'Natural gas'},
   {value: 'lpg_propane', label: 'Propane'},
@@ -72,10 +78,6 @@ const GAUGES = [
 const PIPE_OPTIONS = Object.keys(TABLES.pipeVolumePerMetre)
   .map(value => ({value, label: TABLES.pipeLabel[value] ?? value}));
 
-const prettyMeter = (key: string) => (key === 'none' ? 'No meter / AECV' : key);
-// The tables carry the display names now that sizes are not all copper —
-// "steel_three_quarter" does not survive a string replace.
-const prettyPipe = (key: string) => TABLES.pipeLabel[key] ?? key;
 
 export default function TightnessTestCalculator() {
   const {theme, isDark} = useAppTheme();
