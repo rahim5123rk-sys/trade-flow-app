@@ -239,22 +239,50 @@ export default function TightnessTestCalculator() {
               ))}
             </View>
 
-            <Text style={[s.label, {color: theme.text.muted, marginTop: 10}]}>Pipework</Text>
+            <Text style={[s.label, {color: theme.text.muted, marginTop: 14}]}>Pipework</Text>
+
+            {/* One card per run. Flattened into a single row these blurred
+                together the moment there was more than one, and on a job with
+                four runs there was no telling which length belonged to which
+                diameter. */}
             {sections.map((section, index) => (
-              <View key={index} style={[s.row, {alignItems: 'flex-end'}]}>
-                <View style={{flex: 1}}>
-                  <View style={s.row}>
-                    {PIPE_SIZES.map(size => (
-                      <Chip key={size} label={prettyPipe(size)} active={section.size === size}
-                        onPress={() => setSections(list => list.map(
-                          (sec, i) => (i === index ? {...sec, size} : sec)))} />
-                    ))}
-                  </View>
+              <View
+                key={index}
+                style={[
+                  s.pipeCard,
+                  isDark && {
+                    backgroundColor: theme.surface.elevated,
+                    borderColor: theme.surface.border,
+                  },
+                ]}
+              >
+                <View style={s.pipeHead}>
+                  <Text style={[s.pipeTitle, {color: theme.text.muted}]}>
+                    Section {index + 1}
+                  </Text>
+                  {sections.length > 1 && (
+                    <TouchableOpacity
+                      onPress={() => setSections(list => list.filter((_, i) => i !== index))}
+                      hitSlop={10}
+                    >
+                      <Ionicons name="close-circle" size={19} color={theme.text.muted} />
+                    </TouchableOpacity>
+                  )}
                 </View>
-                <View style={{width: 92}}>
+
+                <View style={s.row}>
+                  {PIPE_SIZES.map(size => (
+                    <Chip key={size} label={prettyPipe(size)} active={section.size === size}
+                      onPress={() => setSections(list => list.map(
+                        (sec, i) => (i === index ? {...sec, size} : sec)))} />
+                  ))}
+                </View>
+
+                <View style={s.lengthRow}>
+                  <Text style={[s.lengthLabel, {color: theme.text.muted}]}>Length</Text>
                   <TextInput
-                    style={[s.input, isDark && {
-                      backgroundColor: theme.surface.elevated,
+                    style={[s.input, s.lengthInput, isDark && {
+                      backgroundColor: theme.surface.base,
                       borderColor: theme.surface.border,
                       color: theme.text.title,
                     }]}
@@ -262,18 +290,11 @@ export default function TightnessTestCalculator() {
                     onChangeText={text => setSections(list => list.map(
                       (sec, i) => (i === index ? {...sec, length: parseFloat(text) || 0} : sec)))}
                     keyboardType="decimal-pad"
-                    placeholder="metres"
+                    placeholder="0"
                     placeholderTextColor={isDark ? theme.text.placeholder : UI.text.muted}
                   />
+                  <Text style={[s.lengthUnit, {color: theme.text.muted}]}>metres</Text>
                 </View>
-                {sections.length > 1 && (
-                  <TouchableOpacity
-                    onPress={() => setSections(list => list.filter((_, i) => i !== index))}
-                    style={{padding: 8}}
-                  >
-                    <Ionicons name="close-circle" size={20} color={theme.text.muted} />
-                  </TouchableOpacity>
-                )}
               </View>
             ))}
 
@@ -322,14 +343,6 @@ export default function TightnessTestCalculator() {
               ))}
             </Section>
           )}
-
-          <Text style={[s.disclaimer, {color: theme.text.muted}]}>
-            A working aid, not a record. Nothing here is written to a
-            certificate — complete the form yourself from the gauge. Volume
-            figures are corroborated rather than taken from the standard&rsquo;s
-            Table 1; check them against your own copy before relying on a
-            verdict.
-          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -386,5 +399,24 @@ const s = StyleSheet.create({
   ivValue: {fontSize: 17, fontWeight: '800'},
 
   reason: {fontSize: 12.5, lineHeight: 19},
-  disclaimer: {fontSize: 11.5, lineHeight: 17, marginTop: 6},
+
+  pipeCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: UI.surface.divider,
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+    marginBottom: 10,
+  },
+  pipeHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  pipeTitle: {
+    fontSize: 11.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4,
+  },
+  lengthRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  lengthLabel: {
+    fontSize: 11.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4,
+  },
+  lengthInput: {flex: 1, textAlign: 'right', paddingVertical: 9},
+  lengthUnit: {fontSize: 13, fontWeight: '600'},
 });
