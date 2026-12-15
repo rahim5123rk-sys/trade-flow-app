@@ -141,3 +141,28 @@ test('nothing that ticks every second is set in Clash', () => {
     }
   }
 });
+
+test('the Lock Screen circle never shows a bare zero', () => {
+  // A "0" in a widget called Next job reads as "no next job", which is wrong
+  // the moment tomorrow is booked. It showed a count of today's remaining
+  // jobs; it now shows when the next one is.
+  const circular = read('NextJobWidget.swift')
+    .split('struct NextJobCircular')[1]
+    .split('struct NextJobRectangular')[0];
+
+  assert.ok(!circular.includes('remainingToday'),
+            'the circle is back to counting jobs, which reads as 0 on a finished day');
+  assert.ok(circular.includes('nextJob'), 'the circle should speak about the next job');
+});
+
+test('the widgets are named the way someone would search for them', () => {
+  // The gallery is a search field. "Start something" was unfindable by anyone
+  // looking for the thing that creates a form.
+  const names = ['NextJobWidget.swift', 'NewCertificateWidget.swift']
+    .map(f => /configurationDisplayName\("([^"]+)"\)/.exec(read(f))?.[1]);
+
+  assert.deepEqual(names, ['Next job', 'Create']);
+  for (const n of names) {
+    assert.ok(n && n.length <= 12, `"${n}" will truncate in the widget gallery`);
+  }
+});

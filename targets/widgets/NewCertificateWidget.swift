@@ -98,8 +98,8 @@ struct NewCertificateWidget: Widget {
     StaticConfiguration(kind: "NewCertificateWidget", provider: NewCertificateProvider()) { entry in
       NewCertificateWidgetView(entry: entry)
     }
-    .configurationDisplayName("Start something")
-    .description("Jump straight into a new certificate, job, invoice or quote.")
+    .configurationDisplayName("Create")
+    .description("Start a new certificate, job, invoice or quote.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }

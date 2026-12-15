@@ -257,14 +257,35 @@ struct NextJobInline: View {
 
 struct NextJobCircular: View {
   let snapshot: Snapshot
+
   var body: some View {
-    Gauge(value: Double(min(snapshot.remainingToday, 8)), in: 0...8) {
+    VStack(spacing: 0) {
       Image(systemName: "wrench.adjustable.fill")
-    } currentValueLabel: {
-      Text("\(snapshot.remainingToday)")
-        .font(.system(size: 16, weight: .bold, design: .rounded))
+        .font(.system(size: 11, weight: .semibold))
+      Text(label)
+        .font(.system(size: 15, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .minimumScaleFactor(0.6)
+        .lineLimit(1)
     }
-    .gaugeStyle(.accessoryCircular)
+  }
+
+  /// What a circle this small can usefully say.
+  ///
+  /// It used to show a count of jobs left today, which read as a bare number
+  /// beside a spanner — "3" of what? — and on a finished day it read "0",
+  /// which is worse than blank: the widget is called Next job, and a zero in
+  /// it suggests there is no next job even when tomorrow is booked.
+  ///
+  /// So it shows the one thing a glance wants: when. The clock time if that
+  /// is today, the weekday if it is not, and a dash when there is genuinely
+  /// nothing on.
+  private var label: String {
+    guard let job = snapshot.nextJob else { return "—" }
+    if job.today { return job.time }
+    // "tomorrow 08:00" and "Mon 21 Dec" both start with the word that matters.
+    let first = job.relative.split(separator: " ").first.map(String.init) ?? job.time
+    return first == "tomorrow" ? "Tmrw" : first
   }
 }
 
