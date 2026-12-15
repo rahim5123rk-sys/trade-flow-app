@@ -320,7 +320,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  title: {fontSize: 24, fontWeight: '800', color: UI.text.title, letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 24, color: UI.text.title, letterSpacing: -0.5},
   subtitle: {fontSize: 13, color: UI.text.muted, fontWeight: '500', marginTop: 2},
 
   // Step indicator

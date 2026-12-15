@@ -170,7 +170,7 @@ const s = StyleSheet.create({
   root: {flex: 1},
   scroll: {paddingHorizontal: 20},
   header: {flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 16},
-  title: {fontSize: 28, fontWeight: '800', letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 28, letterSpacing: -0.5},
   subtitle: {fontSize: 14, fontWeight: '500', marginTop: 6, lineHeight: 20},
   sectionLabel: {fontSize: 12, fontWeight: '800', letterSpacing: 0.8, marginBottom: 6, marginTop: 6},
   tabBar: {

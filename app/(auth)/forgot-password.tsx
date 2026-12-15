@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   header: {marginBottom: 30, alignItems: 'center'},
-  title: {fontSize: 26, fontWeight: '800', color: Colors.text, marginBottom: 8},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 26, color: Colors.text, marginBottom: 8},
   subtitle: {fontSize: 14, color: Colors.textLight, textAlign: 'center'},
   form: {gap: 16, borderWidth: 1, borderColor: 'transparent', borderRadius: 20, padding: 16},
   label: {

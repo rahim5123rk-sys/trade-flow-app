@@ -155,7 +155,7 @@ const s = StyleSheet.create({
   root: {flex: 1},
   scroll: {paddingHorizontal: 20},
   header: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20},
-  title: {fontSize: 32, fontWeight: '800', letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 32, letterSpacing: -0.5},
   subtitle: {fontSize: 15, fontWeight: '500', marginTop: 4, lineHeight: 21},
   searchBox: {
     flexDirection: 'row',

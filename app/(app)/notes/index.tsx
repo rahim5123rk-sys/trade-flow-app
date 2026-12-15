@@ -208,7 +208,7 @@ const s = StyleSheet.create({
   container: {flex: 1},
   header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12},
   backBtn: {width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center'},
-  screenTitle: {flex: 1, fontSize: 20, fontWeight: '800', textAlign: 'center'},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', flex: 1, fontSize: 20, textAlign: 'center'},
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

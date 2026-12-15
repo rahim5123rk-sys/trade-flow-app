@@ -1141,7 +1141,7 @@ const st = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 20,
   },
-  screenTitle: {fontSize: 28, fontWeight: '800', color: UI.text.title, letterSpacing: -0.5},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', fontSize: 28, color: UI.text.title, letterSpacing: -0.5},
   screenSubtitle: {fontSize: 13, color: UI.text.muted, fontWeight: '500', marginTop: 2},
   headerBadges: {flexDirection: 'row', gap: 6},
   summaryBadge: {

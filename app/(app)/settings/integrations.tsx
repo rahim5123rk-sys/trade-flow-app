@@ -228,7 +228,7 @@ export default function IntegrationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: {fontSize: 28, fontWeight: '800', letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 28, letterSpacing: -0.5},
   subtitle: {fontSize: 13, marginTop: 2},
   card: {
     backgroundColor: UI.glass.bg,

@@ -598,7 +598,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {fontSize: 32, fontWeight: '800', color: Colors.text, letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 32, color: Colors.text, letterSpacing: -0.5},
   subtitle: {fontSize: 16, fontWeight: '500', marginTop: 4, lineHeight: 22},
   menuList: {gap: 12, paddingBottom: 16},
   menuBackWrap: {marginBottom: 16},

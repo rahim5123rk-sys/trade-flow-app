@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     letterSpacing: -0.5,
   },
-  title: {fontSize: 28, fontWeight: '800', color: Colors.text, marginBottom: 8},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 28, color: Colors.text, marginBottom: 8},
   subtitle: {fontSize: 16, color: Colors.textLight},
   form: {gap: 16, borderWidth: 1, borderColor: 'transparent', borderRadius: 20, padding: 16},
   label: {

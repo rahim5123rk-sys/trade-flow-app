@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS_BORDER,
   },
-  screenTitle: {fontSize: 26, fontWeight: '800', color: UI.text.title},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', fontSize: 26, color: UI.text.title},
   screenSubtitle: {fontSize: 13, color: UI.text.muted, marginTop: 2},
   card: {
     backgroundColor: GLASS_BG,

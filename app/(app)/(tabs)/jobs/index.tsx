@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  title: {fontSize: 30, fontWeight: '800', color: UI.text.title},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 30, color: UI.text.title},
   subtitle: {fontSize: 13, color: UI.text.muted, marginTop: 2},
   countBadge: {
     minWidth: 42,

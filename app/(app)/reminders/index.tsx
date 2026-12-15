@@ -503,7 +503,7 @@ export default function RemindersScreen() {
 const s = StyleSheet.create({
   container: {flex: 1},
   header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12},
-  screenTitle: {flex: 1, fontSize: 20, fontWeight: '800', textAlign: 'center'},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', flex: 1, fontSize: 20, textAlign: 'center'},
   showCompletedBtn: {paddingHorizontal: 16, paddingBottom: 8},
   showCompletedText: {fontSize: 13, fontWeight: '600'},
   list: {paddingHorizontal: 16},

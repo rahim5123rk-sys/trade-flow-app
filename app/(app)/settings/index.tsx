@@ -1301,7 +1301,7 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: 'transparent', paddingHorizontal: 16},
   headerRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18},
-  screenTitle: {fontSize: 30, fontWeight: '800', color: UI.text.title, letterSpacing: -0.5},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', fontSize: 30, color: UI.text.title, letterSpacing: -0.5},
   screenSubtitle: {fontSize: 13, color: UI.text.muted, marginTop: 2},
 
   // Profile Card

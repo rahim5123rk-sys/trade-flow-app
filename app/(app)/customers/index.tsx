@@ -149,9 +149,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  screenTitle: {
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold',
     fontSize: 24,
-    fontWeight: '800',
     color: Colors.text,
   },
   searchBox: {

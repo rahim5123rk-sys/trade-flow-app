@@ -1056,7 +1056,7 @@ const makeStyles = (theme: any, isDark: boolean) => StyleSheet.create({
     alignItems: 'center',
   },
   headerCenter: {flex: 1, marginLeft: 12},
-  screenTitle: {fontSize: 22, fontWeight: '800', color: theme.text.title},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', fontSize: 22, color: theme.text.title},
   screenSubtitle: {fontSize: 13, color: theme.text.muted, marginTop: 2},
 
   // Glass card

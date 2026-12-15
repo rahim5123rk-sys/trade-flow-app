@@ -664,7 +664,7 @@ const s = StyleSheet.create({
     backgroundColor: GLASS_BG, borderWidth: 1, borderColor: GLASS_BORDER,
     justifyContent: 'center', alignItems: 'center',
   },
-  title: {fontSize: 24, fontWeight: '800', color: UI.text.title, letterSpacing: -0.5},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 24, color: UI.text.title, letterSpacing: -0.5},
   subtitle: {fontSize: 13, color: UI.text.muted, fontWeight: '500', marginTop: 2},
 
   stepRow: {flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 24, paddingVertical: 14, backgroundColor: GLASS_BG, borderRadius: 16, borderWidth: 1, borderColor: GLASS_BORDER},

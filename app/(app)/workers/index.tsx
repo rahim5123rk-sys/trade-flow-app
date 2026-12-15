@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   headerRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4},
   backBtn: {width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', ...Colors.shadow},
   headerAddBtn: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', ...Colors.shadow},
-  screenTitle: {fontSize: 24, fontWeight: '800', color: Colors.text},
+  screenTitle: {fontFamily: 'ClashDisplay-Semibold', fontSize: 24, color: Colors.text},
   card: {flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 16, marginBottom: 12, borderRadius: 16, ...Colors.shadow},
   avatar: {width: 50, height: 50, borderRadius: 25, backgroundColor: UI.surface.base, justifyContent: 'center', alignItems: 'center', marginRight: 16},
   avatarText: {fontSize: 20, fontWeight: '800', color: Colors.primary},

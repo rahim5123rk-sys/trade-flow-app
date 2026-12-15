@@ -135,7 +135,7 @@ const s = StyleSheet.create({
   scroll: {paddingHorizontal: 20},
   header: {flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 14},
   brandLabel: {fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase'},
-  title: {fontSize: 24, fontWeight: '800', marginTop: 2, letterSpacing: -0.3},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 24, marginTop: 2, letterSpacing: -0.3},
   toolsRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12},
   toolChip: {
     flexDirection: 'row',

@@ -391,7 +391,7 @@ function Section({title, theme, children}: {title: string; theme: any; children:
 
 const s = StyleSheet.create({
   header: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16},
-  title: {fontSize: 24, fontWeight: '800', letterSpacing: -0.4},
+  title: {fontFamily: 'ClashDisplay-Semibold', fontSize: 24, letterSpacing: -0.4},
   subtitle: {fontSize: 12.5, marginTop: 1},
 
   verdict: {
