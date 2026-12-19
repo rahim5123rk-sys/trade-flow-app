@@ -371,10 +371,7 @@ ${appRows}
   </tr>
   <tr>
     <td class="cnum">3</td>
-    <td class="lbl">Satisfactory Gas Tightness Test${
-      fc.tightnessTest === 'Not tested'
-        ? ' <strong style="color:#b45309;">— NOT TESTED</strong>'
-        : ''}</td>
+    <td class="lbl">Satisfactory Gas Tightness Test</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'Yes')}</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'No')}</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'N/A')}</td>
