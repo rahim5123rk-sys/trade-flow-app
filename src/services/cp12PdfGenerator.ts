@@ -51,6 +51,12 @@ export interface CP12PdfData {
   // Final checks
   finalChecks: CP12FinalChecks;
 
+  // Received by — left blank unless the engineer fills it in. The template
+  // used to print the landlord's name and the inspection date here, which
+  // asserts a handover that may not have happened.
+  receivedByName?: string;
+  receivedByDate?: string;
+
   // Review / sign
   inspectionDate: string;
   nextDueDate: string;
@@ -83,6 +89,19 @@ function buildHtml(
     .filter(Boolean);
   const landlordAddressLine1 = landlordAddressParts[0] || data.landlordAddress || '';
   const landlordAddressLine2 = landlordAddressParts.slice(1).join(', ');
+
+  // Engineers type the whole address into one box as often as they fill the
+  // separate fields, and the City and Postcode rows then sat empty beside a
+  // perfectly complete address. Fall back to reading them off the address —
+  // explicit fields still win where they are filled in.
+  const ukPostcode = /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i;
+  const addressTail = landlordAddressParts.slice(1);
+  const derivedPostcode = (data.landlordAddress || '').match(ukPostcode)?.[0] ?? '';
+  const derivedCity = addressTail
+    .filter((part) => !ukPostcode.test(part))
+    .slice(-1)[0] ?? '';
+  const landlordCity = data.landlordCity || derivedCity;
+  const landlordPostcode = data.landlordPostcode || derivedPostcode;
 
   const propertyAddressParts = (data.propertyAddress || '')
     .split(',')
@@ -236,8 +255,8 @@ function buildHtml(
           <td class="value-cell" style="border-bottom:none;">${esc(landlordAddressLine1)}</td>
         </tr>
         <tr><td class="value-cell" style="border-top:none;">${esc(landlordAddressLine2)}</td></tr>
-        <tr><td class="label-cell">City</td><td class="value-cell">${esc(data.landlordCity || '')}</td></tr>
-        <tr><td class="label-cell">Postcode</td><td class="value-cell">${esc(data.landlordPostcode || '')}</td></tr>
+        <tr><td class="label-cell">City</td><td class="value-cell">${esc(landlordCity)}</td></tr>
+        <tr><td class="label-cell">Postcode</td><td class="value-cell">${esc(landlordPostcode)}</td></tr>
         <tr><td class="label-cell">Email</td><td class="value-cell">${esc(data.landlordEmail)}</td></tr>
         <tr><td class="label-cell">Phone / Mobile</td><td class="value-cell">${esc(data.landlordPhone)}</td></tr>
       </table>
@@ -341,8 +360,21 @@ ${appRows}
     <td style="text-align:center;">${checkInH(fc.coAlarmTestSatisfactory, 'N/A')}</td>
   </tr>
   <tr>
+    <td class="cnum" colspan="2" style="text-align:left; padding-left:6px;">CO Alarm Dates</td>
+    <td colspan="3" style="padding-left:6px;">${
+      fc.coAlarmTestDate || fc.coAlarmExpiryDate
+        ? `Tested ${esc(fc.coAlarmTestDate || '—')} &nbsp;·&nbsp; Expires ${esc(fc.coAlarmExpiryDate || '—')}`
+        : '&nbsp;'}</td>
+    <td class="cnum"></td>
+    <td class="lbl"></td>
+    <td colspan="3"></td>
+  </tr>
+  <tr>
     <td class="cnum">3</td>
-    <td class="lbl">Satisfactory Gas Tightness Test</td>
+    <td class="lbl">Satisfactory Gas Tightness Test${
+      fc.tightnessTest === 'Not tested'
+        ? ' <strong style="color:#b45309;">— NOT TESTED</strong>'
+        : ''}</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'Yes')}</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'No')}</td>
     <td style="text-align:center;">${checkInH(fc.tightnessTest, 'N/A')}</td>
@@ -415,13 +447,13 @@ ${appRows}
     <th class="sig-hdr">Print Name</th>
     <td>${esc(engineer.name)}</td>
     <th class="sig-hdr">Print Name</th>
-    <td>${esc(data.tenantName || data.landlordName || '')}</td>
+    <td>${esc(data.receivedByName || '')}</td>
   </tr>
   <tr>
     <th class="sig-hdr">Date</th>
     <td>${esc(data.inspectionDate)}</td>
     <th class="sig-hdr">Date</th>
-    <td>${esc(data.inspectionDate)}</td>
+    <td>${esc(data.receivedByDate || '')}</td>
   </tr>
 </table>
 

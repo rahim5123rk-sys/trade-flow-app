@@ -35,10 +35,19 @@ export interface CP12Appliance {
   applianceSafeToUse: YesNoNA;
 }
 
+/**
+ * Tightness has a fourth answer.
+ *
+ * "N/A" is a judgement — the engineer decided the test did not apply. "Not
+ * tested" is the absence of one. A reader cannot tell either from an unticked
+ * box, so the certificate prints "Not tested" in words.
+ */
+export type TightnessAnswer = YesNoNA | 'Not tested';
+
 export interface CP12FinalChecks {
   visualInspection: YesNoNA;
   ecvAccessible: YesNoNA;
-  tightnessTest: YesNoNA;
+  tightnessTest: TightnessAnswer;
   equipotentialBonding: YesNoNA;
   coAlarmFitted: YesNoNA;
   coAlarmTestSatisfactory: YesNoNA;

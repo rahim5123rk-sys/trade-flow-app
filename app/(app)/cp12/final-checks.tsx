@@ -25,7 +25,7 @@ import {TightnessTestStopwatch} from '../../../components/forms/TightnessTestSto
 import {UI} from '../../../constants/theme';
 import {useCP12} from '../../../src/context/CP12Context';
 import {useAppTheme} from '../../../src/context/ThemeContext';
-import {CP12FinalChecks, YesNoNA} from '../../../src/types/cp12';
+import {CP12FinalChecks, YesNoNA, TightnessAnswer} from '../../../src/types/cp12';
 
 const GLASS_BG = UI.glass.bg;
 const GLASS_BORDER = UI.glass.border;
@@ -209,10 +209,15 @@ export default function FinalChecksScreen() {
               value={finalChecks.ecvAccessible}
               onChange={(v) => update('ecvAccessible', v as YesNoNA)}
             />
+            {/* "Not tested" is not the same as N/A. N/A is a judgement that
+                the test did not apply; Not tested is nobody having done one,
+                and the certificate prints it in words rather than leaving a
+                reader to guess at an unticked box. */}
             <CheckRow
               label="Tightness Test Satisfactory"
               value={finalChecks.tightnessTest}
-              onChange={(v) => update('tightnessTest', v as YesNoNA)}
+              options={['Yes', 'No', 'N/A', 'Not tested']}
+              onChange={(v) => update('tightnessTest', v as TightnessAnswer)}
             />
             <TightnessTestStopwatch />
             <CheckRow
@@ -350,17 +355,20 @@ function CheckRow({
   label,
   value,
   onChange,
+  options = ['Yes', 'No', 'N/A'],
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  /** Tightness offers a fourth: "Not tested" is the absence of a judgement. */
+  options?: string[];
 }) {
   const {isDark, theme} = useAppTheme();
   return (
     <View style={s.checkRow}>
       <Text style={[s.checkLabel, isDark && {color: theme.text.bodyLight}]}>{label}</Text>
       <View style={s.chipRow}>
-        {['Yes', 'No', 'N/A'].map((opt) => {
+        {options.map((opt) => {
           const active = value === opt;
           return (
             <TouchableOpacity
